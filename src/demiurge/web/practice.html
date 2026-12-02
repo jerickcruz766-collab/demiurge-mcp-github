@@ -1,0 +1,55 @@
+<details id="practice" class="practice">
+  <summary>Trabajar con mis proveedores</summary>
+  <section aria-label="Conexión local" id="local-connection">
+    <form id="connection" autocomplete="off">
+      <label for="key">Clave local del proxy</label>
+      <p id="key-help">Usa la clave generada con <code>demiurge proxy-key</code>.</p>
+      <div class="row">
+        <input id="key" type="password" required minlength="24" aria-describedby="key-help">
+        <button type="submit">Conectar</button>
+      </div>
+    </form>
+  </section>
+  <section aria-label="Consulta">
+    <p>En modo automático, Demiurge puede enviar tu pregunta y los mensajes recientes a otro proveedor que hayas conectado cuando el primero alcance un límite.</p>
+    <p>Si eliges una revisión, el segundo modelo recibe la pregunta y la primera respuesta. Se usan hasta dos solicitudes.</p>
+    <form id="chat">
+      <label for="model">Modelo</label>
+      <select id="model" required disabled><option value="">Conecta el proxy para empezar</option></select>
+      <label for="question">Pregunta</label>
+      <textarea id="question" rows="4" maxlength="32000" required>En una frase y en español, explica qué es un token.</textarea>
+      <button id="send" type="submit" disabled>Enviar consulta</button>
+      <button id="reset-chat" class="secondary" type="button">Nuevo chat</button>
+    </form>
+    <p id="status" role="status"></p>
+  </section>
+  <section id="result" hidden aria-label="Resultado">
+    <h2>Respuesta</h2>
+    <p id="source"></p>
+    <pre id="answer"></pre>
+    <p id="usage"></p>
+  </section>
+  <details id="route-details" class="route-details" hidden>
+    <summary>Cómo eligió proveedor</summary>
+    <ol id="route-steps" class="route-steps"></ol>
+  </details>
+</details>
+<details class="practice">
+  <summary>Usar el mismo MCP en mi asistente</summary>
+  <section aria-label="Configuración de un cliente MCP">
+    <p>Si ya usas un asistente, elige su nombre y copia la configuración del servidor. Las claves conectadas se quedan en este equipo.</p>
+    <label for="mcp-client">Cliente MCP</label>
+    <select id="mcp-client">
+      <option value="codex">Codex</option>
+      <option value="claude-code">Claude Code</option>
+      <option value="claude-desktop">Claude Desktop</option>
+      <option value="opencode">OpenCode</option>
+      <option value="gemini">Gemini CLI</option>
+      <option value="antigravity">Antigravity</option>
+    </select>
+    <button id="show-config" type="button" disabled>Mostrar configuración</button>
+    <label for="client-config" id="client-config-label" hidden>Copia este bloque en los ajustes MCP de tu cliente</label>
+    <textarea id="client-config" rows="8" readonly hidden></textarea>
+    <p id="config-status" role="status"></p>
+  </section>
+</details>

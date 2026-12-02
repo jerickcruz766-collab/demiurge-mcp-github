@@ -1,0 +1,6 @@
+include install.ps1 Abrir_Demiurge.cmd package.json bin/demiurge.js
+include CHANGELOG.md PRIVACY.md
+recursive-include docs *.md *.png
+recursive-include .github/workflows *.yml
+recursive-include examples *.py *.mjs *.cpp *.ipynb
+recursive-include src/demiurge/web *.html *.css *.js

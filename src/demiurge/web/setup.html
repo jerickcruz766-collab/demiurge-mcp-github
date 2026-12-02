@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conectar APIs en Demiurge</title>
+  <!-- assets -->
+</head>
+<body>
+  <main class="setup-window">
+    <header>
+      <span class="brand">Demiurge MCP</span>
+      <h1>Empieza con Demiurge</h1>
+      <p>Las guías, los planes y los puntos de control funcionan desde el chat sin conectar ninguna API.</p>
+    </header>
+    <!-- rehearsal -->
+    <section aria-label="Conectar un proveedor">
+      <h2>Conecta un proveedor si lo necesitas</h2>
+      <p>Empieza con NVIDIA si quieres consultar otro modelo. También puedes elegir AMD u otro proveedor.</p>
+      <label for="setup-provider">Proveedor</label>
+      <select id="setup-provider" disabled>
+        <option value="">Elige un proveedor</option>
+        <!-- options -->
+      </select>
+      <p id="setup-status" role="status">Abre esta ventana desde Demiurge en Claude.</p>
+      <div id="setup-cards" class="providers" hidden>
+        <!-- providers -->
+      </div>
+    </section>
+  </main>
+</body>
+</html>
