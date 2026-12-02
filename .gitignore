@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+*.mcpb
+.env*
+.demiurge/
+eval-runs/
+/.agents/plugins/marketplace.json
+/.codex/config.toml
+/.codex/hooks.json

@@ -1,0 +1,17 @@
+<details id="rehearsal" class="rehearsal">
+  <summary>Practicar sin clave</summary>
+  <section aria-label="Práctica de cuotas">
+    <p>Ensaya una consulta con dos proveedores simulados antes de crear una cuenta.</p>
+    <label for="exercise">Situación</label>
+    <select id="exercise">
+      <option value="limit">Un proveedor agota su cuota</option>
+      <option value="announced">El proveedor avisa antes del rechazo</option>
+      <option value="available">El primer proveedor tiene cupo</option>
+      <option value="exhausted">Los dos proveedores se quedan sin cupo</option>
+    </select>
+    <button id="run-exercise" type="button" disabled>Ensayar consulta</button>
+    <p id="exercise-status" role="status"></p>
+    <ol id="exercise-route" class="route-steps"></ol>
+    <p id="exercise-answer"></p>
+  </section>
+</details>

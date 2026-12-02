@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "demiurge-mcp"
+version = "0.1.0b16"
+description = "First steps with model APIs and measurable token efficiency for coding agents"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+dependencies = []
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.30,<2"]
+secure = ["keyring>=25,<26"]
+verify = ["openai>=2,<3", "anthropic>=0.60,<1"]
+
+[project.scripts]
+demiurge = "demiurge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+demiurge = ["web/*"]
+
