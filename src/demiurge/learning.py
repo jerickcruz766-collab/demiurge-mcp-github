@@ -182,6 +182,45 @@ def recommendation(db: Connection, project: str, context: str) -> dict[str, obje
     return result
 
 
+def learning_trace(db: Connection, project: str, context: str, strategy: str | None = None,
+                   limit: int = 20) -> dict[str, object]:
+    """Explain a project-scoped strategy using workflow IDs, without copying user evidence."""
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("El límite de observaciones debe estar entre 1 y 50.")
+    ideas = hypotheses(db, project, context)
+    methods = {**STRATEGIES, **{key: value["method"] for key, value in ideas.items()}}
+    if strategy is not None and strategy not in methods:
+        raise ValueError("La estrategia no existe en este proyecto y contexto.")
+    selected = [strategy] if strategy else list(methods)
+    items = []
+    for selected_strategy in selected:
+        rows = db.execute("""
+            SELECT workflow, reward, regression FROM learning_observations
+            WHERE project=? AND context=? AND strategy=? ORDER BY id DESC LIMIT ?
+        """, (project, context, selected_strategy, limit)).fetchall()
+        total = db.execute("""
+            SELECT COUNT(*) FROM learning_observations
+            WHERE project=? AND context=? AND strategy=?
+        """, (project, context, selected_strategy)).fetchone()[0]
+        if not total and selected_strategy not in ideas:
+            continue
+        item: dict[str, object] = {
+            "strategy": selected_strategy,
+            "kind": "hypothesis" if selected_strategy in ideas else "built_in",
+            "observations_total": total,
+            "observations": [
+                {"workflow": workflow, "reward": reward, "regression": bool(regression)}
+                for workflow, reward, regression in rows
+            ],
+        }
+        if selected_strategy in ideas:
+            item["hypothesis"] = {key: value for key, value in ideas[selected_strategy].items()
+                                  if key != "created_ns"}
+        items.append(item)
+    return {"project": project, "context": context, "strategies": items,
+            "evidence_content_included": False, "external_requests": 0}
+
+
 def manage_memory(db: Connection, project: str, operation: MemoryOperation, context: str | None) -> dict:
     if operation == "pause":
         db.execute("INSERT OR IGNORE INTO paused_learning (project) VALUES (?)", (project,))

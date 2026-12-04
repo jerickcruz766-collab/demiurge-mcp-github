@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "demiurge-mcp"
-version = "0.1.0b19"
+version = "0.1.0b20"
 description = "First steps with model APIs and measurable token efficiency for coding agents"
 readme = "README.md"
 requires-python = ">=3.10"

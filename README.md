@@ -4,22 +4,22 @@
 
 Demiurge es un servidor MCP que reúne las APIs de modelos que tú conectes. Está pensado para quien empieza y usa cuotas gratuitas. Abre el panel, sigue el enlace oficial de un proveedor y pega la clave que creaste. Allí puedes probarla y conectar otra. El modo automático cambia de proveedor cuando se alcanza un límite. El mismo servidor MCP se puede registrar una vez en tu asistente.
 
-**Versión 0.1.0-beta.19.** Demiurge conserva las comprobaciones por versión del archivo y puede retomar una espera al abrir otra sesión. Usa OpenCode, Claude o Codex, o lleva el plan a un chat normal con Demiurge Portátil. [Empieza con tu cliente](docs/planes-y-clientes.md) · [Agente local](docs/agente-local.md)
+**Versión 0.1.0-beta.20.** Demiurge conserva comprobaciones por versión, aprende estrategias locales y permite inspeccionar los flujos que las respaldan con `learning_evidence`. Usa OpenCode, Claude o Codex, o lleva el plan a un chat normal con Demiurge Portátil. [Empieza con tu cliente](docs/planes-y-clientes.md) · [Agente local](docs/agente-local.md) · [Notas de desarrollo y evaluación](docs/notas-de-desarrollo.md)
 ## Descargas
 
-Consulta [GitHub Releases](https://github.com/jerickcruz766-collab/demiurge-mcp-github/releases) para obtener el instalador de Claude Desktop (`demiurge-0.1.0-beta.19.mcpb`) y su suma SHA-256. El paquete de esta versión también está preparado localmente en `dist/0.1.0-beta.19/` para adjuntarlo al lanzamiento.
+Consulta [GitHub Releases](https://github.com/jerickcruz766-collab/demiurge-mcp-github/releases) para obtener el instalador de Claude Desktop (`demiurge-0.1.0-beta.20.mcpb`) y su suma SHA-256. El paquete de esta versión también está preparado localmente en `dist/0.1.0-beta.20/` para adjuntarlo al lanzamiento.
 
 [Historial de cambios](CHANGELOG.md) · [Cómo actualizar el repositorio y publicar una versión](docs/publicar.md).
 
 ## Empieza en Claude Desktop
 
-1. En Claude, abre **Configuración → Aplicación de escritorio → Extensiones → Configuración avanzada → Instalar extensión**. Selecciona `demiurge-0.1.0-beta.19.mcpb`. Para vincular la memoria, elige la carpeta del proyecto.
+1. En Claude, abre **Configuración → Aplicación de escritorio → Extensiones → Configuración avanzada → Instalar extensión**. Selecciona `demiurge-0.1.0-beta.20.mcpb`. Para vincular la memoria, elige la carpeta del proyecto.
 2. En un chat nuevo, escribe **«Practiquemos con Demiurge sin clave»**. El ensayo muestra qué ocurre al llegar a un límite sin consultar modelos externos.
 3. Cuando quieras conectar una API, escribe **«Abre la configuración de Demiurge»**. Pega la clave únicamente en el formulario que se abre en tu equipo y vuelve al chat cuando veas **Conectado**.
 
 Claude Desktop se encarga del entorno de la extensión. El asistente usa la conexión local y Demiurge elige el puerto del formulario. [Guía de Claude Desktop](docs/clientes.md#claude-desktop-con-claude-free)
 
-Puedes activar la memoria asociativa de un proyecto y pedirle al chat que formule y ponga a prueba una idea. [Memoria del proyecto](docs/memoria-asociativa.md) · [Descubrimiento](docs/descubrimiento.md)
+Puedes activar la memoria asociativa de un proyecto y pedirle al chat que formule y ponga a prueba una idea. Usa `learning_evidence` para inspeccionar qué flujos respaldan cada estrategia sin duplicar el texto de evidencia. [Memoria del proyecto](docs/memoria-asociativa.md) · [Descubrimiento](docs/descubrimiento.md) · [Notas de desarrollo y documentación reciente](docs/notas-de-desarrollo.md)
 
 ## Abre los enlaces oficiales
 

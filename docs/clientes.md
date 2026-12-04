@@ -54,7 +54,7 @@ El acceso a claves, la delegación real y la continuidad de tareas desde la web 
 ## Claude Desktop con Claude Free
 
 1. Abre **Configuración → Aplicación de escritorio → Extensiones → Configuración avanzada**.
-2. Elige **Instalar extensión** y selecciona `demiurge-0.1.0-beta.19.mcpb`. Claude Desktop prepara el entorno de la extensión. Usa **Carpeta del proyecto** para vincular la memoria y ejecutar comprobaciones locales de un plan. [Memoria por proyecto](memoria-por-proyecto.md) · [Agente local](agente-local.md)
+2. Elige **Instalar extensión** y selecciona `demiurge-0.1.0-beta.20.mcpb`. Claude Desktop prepara el entorno de la extensión. Usa **Carpeta del proyecto** para vincular la memoria y ejecutar comprobaciones locales de un plan. [Memoria por proyecto](memoria-por-proyecto.md) · [Agente local](agente-local.md)
 3. Abre un chat normal y comprueba que aparece **Demiurge** en **+ → Conectores**.
 4. Escribe «Practiquemos con Demiurge sin clave. Simula que un proveedor avisa que agotó su cuota». El ensayo debe indicar cero solicitudes reales.
 

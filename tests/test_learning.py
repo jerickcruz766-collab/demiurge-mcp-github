@@ -2,6 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from mcp.server.fastmcp.exceptions import ToolError
+
 from demiurge.learning import fit
 from demiurge.ledger import Ledger
 from demiurge.mcp_server import create_server
@@ -22,6 +24,12 @@ class LearningTests(unittest.IsolatedAsyncioTestCase):
     async def memory(self, project="demo-web", operation="status", context="teclado"):
         _, result = await self.server.call_tool("learning_memory", {
             "project": project, "operation": operation, "context": context,
+        })
+        return result
+
+    async def evidence(self, project="demo-web", context="teclado", **fields):
+        _, result = await self.server.call_tool("learning_evidence", {
+            "project": project, "context": context, **fields,
         })
         return result
 
@@ -68,6 +76,46 @@ class LearningTests(unittest.IsolatedAsyncioTestCase):
         _, usage = await self.server.call_tool("usage_status", {})
         self.assertEqual(usage["enabled_for_mcp"], [])
         self.assertEqual(usage["today"], [])
+
+    async def test_learning_evidence_traces_observations_without_copying_private_evidence(self):
+        await self.case("caso-con-evidencia")
+        trace = await self.evidence(strategy="checklist")
+        item = trace["strategies"][0]
+        self.assertEqual(item["observations_total"], 1)
+        self.assertEqual(item["observations"][0]["workflow"], "caso-con-evidencia")
+        self.assertEqual(item["observations"][0]["reward"], 1)
+        self.assertFalse(item["observations"][0]["regression"])
+        self.assertFalse(trace["evidence_content_included"])
+        self.assertEqual(trace["external_requests"], 0)
+        self.assertNotIn("Resultado del ensayo local", str(trace))
+        isolated = await self.evidence(project="otro-proyecto")
+        self.assertEqual(isolated["strategies"], [])
+        isolated_context = await self.evidence(context="otro-contexto")
+        self.assertEqual(isolated_context["strategies"], [])
+
+    async def test_learning_evidence_rejects_invalid_limits_and_unknown_strategies(self):
+        with self.assertRaisesRegex(ToolError, "límite de observaciones"):
+            await self.evidence(limit=0)
+        with self.assertRaisesRegex(ToolError, "no existe en este proyecto"):
+            await self.evidence(strategy="inventada")
+
+    async def test_learning_evidence_explains_a_hypothesis_and_its_trial(self):
+        _, proposed = await self.server.call_tool("research_method", {
+            "project": "demo-web", "context": "teclado", "hypothesis": {
+                "claim": "Un orden de controles reduce reintentos.",
+                "method": "Comprueba primero el foco y luego el envío.",
+                "test": "Compara intentos con las mismas pruebas en dos flujos nuevos.",
+                "falsifier": "La guía no sirve si aumenta los reintentos.",
+            },
+        })
+        strategy = proposed["idea"]
+        await self.case("prueba-hipotesis", strategy=strategy)
+        trace = await self.evidence(strategy=strategy)
+        item = trace["strategies"][0]
+        self.assertEqual(item["kind"], "hypothesis")
+        self.assertEqual(item["hypothesis"]["test"], "Compara intentos con las mismas pruebas en dos flujos nuevos.")
+        self.assertEqual(item["hypothesis"]["falsifier"], "La guía no sirve si aumenta los reintentos.")
+        self.assertEqual(item["observations"][0]["workflow"], "prueba-hipotesis")
 
     async def test_independent_case_rejects_a_candidate_and_regression_retires_active_strategy(self):
         await self.case("case-one")

@@ -22,7 +22,8 @@ from .continuation import continue_capsule, export_plan
 from .cognition import Experience, capture, recall
 from .development import Audience, Checkpoint, FailedAttempt, TaskType, plan_task, work_checkpoint, work_name
 from .discovery import CheckCase, measured_sample, run_discovery, signal_names
-from .learning import Hypothesis, MemoryOperation, manage_memory, propose_hypothesis, recommendation
+from .learning import (Hypothesis, MemoryOperation, learning_trace, manage_memory, propose_hypothesis,
+                       recommendation)
 from .ledger import Ledger
 from .media import inspect_image
 from .rehearsal import simulate_route, PRACTICE_PROFILES
@@ -89,6 +90,7 @@ def create_server(ledger: Ledger, open_setup_window: Callable[[], bool] | None =
             "Para explorar una idea nueva, consulta research_method y formula una hipótesis que pueda fallar, "
             "con una prueba independiente. Usa discover_checks si tienes medidas de diagnósticos comparables. "
             "Si el usuario quiere recuperar experiencias o relacionar señales, usa brain_memory. "
+            "Si pregunta por qué se recomendó una estrategia, consulta learning_evidence y luego el flujo citado. "
             "Registra únicamente señales previas y resultados observados. Distingue predicciones de sucesos medidos. "
             "Si Demiurge está vinculado a una carpeta, la memoria y los resultados usan ese proyecto automáticamente. "
             "No emprendas una revisión del proyecto para alimentar la memoria. Aprovecha resultados del trabajo actual. "
@@ -206,6 +208,16 @@ def create_server(ledger: Ledger, open_setup_window: Callable[[], bool] | None =
             context = context_name(context)
         with memory.connect() as db:
             return manage_memory(db, project, operation, context)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    def learning_evidence(project: str | None = None, context: str = "general",
+                          strategy: str | None = None, limit: int = 20) -> dict[str, object]:
+        """Explica qué flujos locales sustentan una estrategia aprendida, sin duplicar el texto de evidencia.
+        Revisa esos flujos con development_workflow antes de tratar una correlación como hecho causal.
+        """
+        project, context = project_name(project), context_name(context)
+        with memory.connect() as db:
+            return learning_trace(db, project, context, strategy, limit)
 
     @server.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True, openWorldHint=False))
     def research_method(project: str | None = None, context: str = "general",

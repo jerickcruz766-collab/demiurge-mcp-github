@@ -1,3 +1,12 @@
+# Notas del parche de Demiurge MCP
+
+## 0.1.0-beta.20 · 4 de diciembre de 2026
+
+- Herramienta MCP `learning_evidence` para inspeccionar estrategias aprendidas, flujos de prueba, recompensas y regresiones sin duplicar el texto privado de la evidencia.
+- Instrucciones del servidor para abrir el flujo citado y revisar su evidencia antes de inferir causalidad.
+- Revisión documentada de investigación reciente y documentación oficial de OpenAI, Anthropic, Gemini, NVIDIA y AMD; límites explícitos para las funciones aún no probadas.
+- MCPB reproducible y verificado. SHA-256: `4065478fc133cd8f897aec1a7fd7a77b3873ce04dd05c28a655a72a85b508b4b`.
+
 ## 0.1.0-beta.19 · 3 de diciembre de 2026
 
 - Evidencia local asociada al SHA-256 de cada archivo y reutilización de comprobaciones cuando los bytes y criterios coinciden.
@@ -13,8 +22,6 @@
 ## 0.1.0-beta.17 · 3 de diciembre de 2026
 
 - Agente local con comprobaciones de archivos paralelas y reanudables, revisión humana pendiente y perfiles opcionales para Codex.
-# Cambios de Demiurge MCP
-
 ## 0.1.0-beta.16 · 2 de diciembre de 2026
 
 - Memoria separada por carpeta. Los resultados verificados alimentan el proyecto activo sin indicar su nombre en cada tarea.

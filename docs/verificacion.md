@@ -1,5 +1,13 @@
 # Verificación de la beta
 
+## Trazabilidad de aprendizaje y preparación 0.1.0-beta.20
+
+- `learning_evidence` se probó mediante el servidor MCP: devuelve flujos, recompensas y regresiones por estrategia; respeta el ámbito proyecto/contexto y rechaza estrategias desconocidas y límites inválidos. La prueba confirma que no repite el texto original de evidencia.
+- Pasaron **99 pruebas automatizadas** desde la carpeta limpia de publicación con Python 3.13.
+- Dos compilaciones del MCPB produjeron el mismo SHA-256. El manifiesto MCPB pasó el validador oficial de esquema; `mcpb info` identificó el nombre y versión correctos.
+- Demiurge Portátil se generó desde el paquete beta.20. La suite comprobó que no requiere solicitudes de red externas.
+- Esto valida código y paquete en el entorno local. No sustituye pruebas en Claude Desktop real, el piloto con principiantes, la auditoría de accesibilidad ni una evaluación de modelos en cuentas reales.
+
 ## Evidencia por versión y reanudación en 0.1.0-beta.19
 
 - Pasaron **96 pruebas**. En «Faro de Papel», los enlaces internos pasaron de **1/2 a 2/2** y los controles editoriales mantuvieron **4/4**. La misma versión reutilizó ambos resultados. Cambiar los bytes obligó a renovar la revisión humana. Cambiar el objetivo a un borrador reutilizó los controles válidos y retiró el paso anterior del plan.
