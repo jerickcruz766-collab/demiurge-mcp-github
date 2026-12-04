@@ -1,5 +1,7 @@
 # Demiurge MCP
 
+![Demiurge MCP. Memoria local por proyecto](docs/assets/demiurge-banner.png)
+
 Demiurge es un servidor MCP que reúne las APIs de modelos que tú conectes. Está pensado para quien empieza y usa cuotas gratuitas. Abre el panel, sigue el enlace oficial de un proveedor y pega la clave que creaste. Allí puedes probarla y conectar otra. El modo automático cambia de proveedor cuando se alcanza un límite. El mismo servidor MCP se puede registrar una vez en tu asistente.
 
 **Versión 0.1.0-beta.19.** Demiurge conserva las comprobaciones por versión del archivo y puede retomar una espera al abrir otra sesión. Usa OpenCode, Claude o Codex, o lleva el plan a un chat normal con Demiurge Portátil. [Empieza con tu cliente](docs/planes-y-clientes.md) · [Agente local](docs/agente-local.md)
