@@ -16,6 +16,7 @@ from .credentials import forget_key, save_key, stored_key, system_vault
 from .ledger import Ledger, Profile
 from .integration import CLIENTS
 from .media import VISION_PROVIDERS
+from .project_setup import PROJECT_CLIENTS
 from .router import DELEGATION_ORDER, delegated_profiles, request, request_with_retries
 
 
@@ -168,12 +169,37 @@ def parser() -> argparse.ArgumentParser:
     local = commands.add_parser("mcp", help="Inicia el servidor MCP local")
     local.add_argument("--project-root", type=Path)
     local.set_defaults(handler=mcp)
-    project = commands.add_parser("install-project", help="Vincula Demiurge al proyecto para Codex")
+    project = commands.add_parser("install-project", help="Vincula Demiurge al proyecto y al cliente elegido")
     project.add_argument("--project-root", type=Path, default=Path.cwd())
+    project.add_argument("--client", choices=PROJECT_CLIENTS, default="codex")
+    project.add_argument("--skills", action="store_true", help="Añade las tres skills de planificación, verificación y continuidad")
+    project.add_argument("--subagents", action="store_true", help="Incluye dos perfiles de revisión opcionales para Codex")
     project.set_defaults(handler=install_project)
     event = commands.add_parser("project-event", help="Procesa un evento de instalación por proyecto")
     event.add_argument("--project-root", type=Path, required=True)
     event.set_defaults(handler=project_event)
+    agent = commands.add_parser("agent-check", help="Ejecuta las comprobaciones locales de un plan guardado")
+    agent.add_argument("name", help="Nombre del plan guardado en Demiurge")
+    agent.add_argument("--project-root", type=Path, default=Path.cwd())
+    agent.add_argument("--revision", type=int, help="Revisión específica que se espera encontrar vigente")
+    watch = agent.add_mutually_exclusive_group()
+    watch.add_argument("--watch", type=int, metavar="SEGUNDOS", help="Espera cambios en los archivos del plan hasta 3600 segundos")
+    watch.add_argument("--resume-watch", action="store_true", help="Retoma una espera guardada con el plazo original")
+    agent.add_argument("--interval", type=int, default=5, help="Intervalo de seguimiento en segundos")
+    agent.set_defaults(handler=agent_check_command)
+    export = commands.add_parser("agent-export", help="Exporta la última revisión como cápsula para otro chat")
+    export.add_argument("name")
+    export.add_argument("--out", type=Path, required=True)
+    export.add_argument("--project-root", type=Path, default=Path.cwd())
+    export.set_defaults(handler=agent_export_command)
+    portable = commands.add_parser("portable", help="Genera la página local de ida y vuelta para chats sin MCP")
+    portable.add_argument("--out", type=Path, default=Path("Demiurge-Portatil.html"))
+    portable.set_defaults(handler=portable_command)
+    capsule = commands.add_parser("continue-capsule", help="Revisa una cápsula JSON o la guarda como un nuevo punto de control")
+    capsule.add_argument("file", type=Path)
+    capsule.add_argument("--name", help="Nombre nuevo del punto de control. Sin nombre, solo revisa.")
+    capsule.add_argument("--project-root", type=Path, default=Path.cwd())
+    capsule.set_defaults(handler=continue_capsule_command)
     remote = commands.add_parser("remote", help="Inicia MCP Streamable HTTP con clave local")
     remote.add_argument("--port", type=automatic_port, default=8000, help="Puerto local. Usa 0 para elegir uno libre.")
     remote.set_defaults(handler=remote_command)
@@ -302,12 +328,22 @@ def mcp(args) -> None:
 
 
 def install_project(args) -> None:
-    from .project_setup import install_codex_project
+    from .project_setup import install_client_project, install_codex_agents, install_project_skills
     from .workspace import Workspace
 
     workspace = Workspace.bind(args.project_root)
-    install_codex_project(workspace)
-    print(f"Demiurge vinculado a {workspace.root.name}. Revisa los hooks del proyecto en Codex cuando los muestre.")
+    if args.subagents and args.client != "codex":
+        raise ValueError("Los perfiles --subagents se instalan con --client codex.")
+    install_client_project(workspace, args.client)
+    if args.skills:
+        skills = install_project_skills(workspace, args.client)
+        print("Skills del proyecto: " + ", ".join(path.parent.name for path in skills) + ".")
+    if args.subagents:
+        profiles = install_codex_agents(workspace)
+        print("Perfiles de Codex disponibles: " + ", ".join(profile.stem for profile in profiles) + ".")
+    print(f"Demiurge vinculado a {workspace.root.name} para {args.client}. Abre una sesión nueva en esa carpeta.")
+    if args.client == "codex":
+        print("Revisa los hooks del proyecto en Codex cuando los muestre.")
 
 
 def project_event(args) -> None:
@@ -324,6 +360,52 @@ def project_event(args) -> None:
         return
     if result is not None:
         print(json.dumps(result, ensure_ascii=False))
+
+
+def agent_check_command(args) -> None:
+    from .agent import run_project_checks, watch_project_checks
+    from .workspace import Workspace
+
+    workspace = Workspace.bind(args.project_root)
+    store = workspace.store()
+    if args.watch is None and not args.resume_watch:
+        result = run_project_checks(store, workspace, args.name, args.revision)
+    else:
+        result = watch_project_checks(store, workspace, args.name, args.revision, seconds=args.watch, interval=args.interval)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def portable_command(args) -> None:
+    from .continuation import portable_page
+
+    with args.out.open("x", encoding="utf-8", newline="\n") as handle:
+        handle.write(portable_page())
+    print(f"Abre esta página en el navegador: {args.out.resolve()}")
+
+
+def agent_export_command(args) -> None:
+    from .continuation import export_plan
+    from .workspace import Workspace
+
+    document = export_plan(Workspace.bind(args.project_root).store(), args.name)
+    with args.out.open("x", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    print(f"Resumen preparado en {args.out.resolve()}")
+
+
+def continue_capsule_command(args) -> None:
+    from .continuation import CAPSULE_DIGEST_LIMIT, continue_capsule
+    from .workspace import Workspace
+
+    with args.file.open("rb") as handle:
+        raw = handle.read(CAPSULE_DIGEST_LIMIT + 1)
+    if len(raw) > CAPSULE_DIGEST_LIMIT:
+        raise ValueError("Usa un archivo JSON de hasta 5 MiB.")
+    body = raw.decode("utf-8-sig")
+    store = Workspace.bind(args.project_root).store() if args.name else None
+    result = continue_capsule(store, body, args.name)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 def proxy_command(args) -> None:

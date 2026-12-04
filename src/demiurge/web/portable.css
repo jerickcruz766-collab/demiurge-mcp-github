@@ -1,0 +1,22 @@
+:root {
+  color-scheme: light;
+  font: 100%/1.55 system-ui, sans-serif;
+  background: #f2f4ee;
+  color: #1a2a22;
+}
+body { margin: 0; }
+main { width: min(42rem, calc(100% - 2rem)); margin: 3rem auto; }
+h1 { margin: 0; font-size: clamp(2rem, 8vw, 3rem); letter-spacing: -0.04em; line-height: 1.1; }
+h2 { margin: 0; font-size: 1.35rem; }
+h3 { font-size: 1rem; margin-bottom: 0.3rem; }
+section { background: #fff; border: 1px solid #bdcbbf; padding: clamp(0.9rem, 4vw, 1.55rem); border-radius: 1rem; margin-top: 1rem; }
+label { display: block; font-weight: 650; margin-top: 1rem; }
+textarea, select, input, button { font: inherit; box-sizing: border-box; max-width: 100%; }
+textarea, select { width: 100%; padding: 0.65rem; border: 1px solid #678372; border-radius: 0.45rem; color: inherit; background: #fff; }
+textarea { resize: vertical; }
+textarea[readonly] { background: #f8faf7; }
+button { color: #fff; background: #215e46; border: 1px solid transparent; padding: 0.55rem 0.9rem; margin-top: 0.8rem; border-radius: 0.45rem; cursor: pointer; font-weight: 650; }
+:focus-visible { outline: 3px solid #205ddc; outline-offset: 3px; }
+#notice { min-height: 1.55em; font-weight: 650; overflow-wrap: anywhere; }
+#result { border-top: 1px solid #bdcbbf; margin-top: 1rem; overflow-wrap: anywhere; }
+@media (forced-colors: active) { button, section { border-color: ButtonText; } }

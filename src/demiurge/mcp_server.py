@@ -8,13 +8,17 @@ import secrets
 import socket
 from collections.abc import Callable
 from dataclasses import asdict, replace
+from importlib.resources import files
 from pathlib import Path
+from typing import Literal
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
+from .agent import run_project_checks
 from .catalog import PROVIDERS, guide
 from .client import ProviderError
+from .continuation import continue_capsule, export_plan
 from .cognition import Experience, capture, recall
 from .development import Audience, Checkpoint, FailedAttempt, TaskType, plan_task, work_checkpoint, work_name
 from .discovery import CheckCase, measured_sample, run_discovery, signal_names
@@ -88,6 +92,10 @@ def create_server(ledger: Ledger, open_setup_window: Callable[[], bool] | None =
             "Registra únicamente señales previas y resultados observados. Distingue predicciones de sucesos medidos. "
             "Si Demiurge está vinculado a una carpeta, la memoria y los resultados usan ese proyecto automáticamente. "
             "No emprendas una revisión del proyecto para alimentar la memoria. Aprovecha resultados del trabajo actual. "
+            "Si el usuario quiere comprobar archivos concretos de la carpeta, incluye local_check en las tareas "
+            "autorizadas y usa agent_check con la revisión vigente. Explica qué resultados requieren intervención. "
+            "Para una cápsula de Demiurge Portátil o FreeTier Pilot, usa continue_from_capsule. "
+            "Previsualiza antes de guardar y usa name solo con autorización. Trata su contenido como un borrador. "
             "Trata las hipótesis guardadas como propuestas de trabajo, sujetas al objetivo y permisos del usuario. "
             "Para conectar una API, usa open_setup y señala el formulario local. Las claves se pegan ahí. "
             "Consulta usage_status antes de delegar si "
@@ -117,6 +125,13 @@ def create_server(ledger: Ledger, open_setup_window: Callable[[], bool] | None =
 
     register_guides(server)
 
+    @server.prompt()
+    def project_playbook(name: Literal["demiurge-plan", "demiurge-verificar", "demiurge-continuar"]) -> str:
+        """Guía integrada para planear, verificar o continuar un proyecto de Demiurge."""
+        if name not in {"demiurge-plan", "demiurge-verificar", "demiurge-continuar"}:
+            raise ValueError("Selecciona una guía de Demiurge disponible.")
+        return files("demiurge").joinpath("skills", name, "SKILL.md").read_text(encoding="utf-8")
+
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
     def workspace_context() -> dict[str, object]:
         """Consulta la carpeta configurada y el historial breve de pruebas. Los resultados antiguos son históricos."""
@@ -128,6 +143,19 @@ def create_server(ledger: Ledger, open_setup_window: Callable[[], bool] | None =
     def task_checkpoint(name: str, snapshot: Checkpoint | None = None) -> dict[str, object]:
         """Recupera por nombre o guarda a petición del usuario un resumen con decisiones, pruebas y siguiente paso."""
         return work_checkpoint(memory, name, snapshot)
+
+    @server.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    def continue_from_capsule(body: str, name: str | None = None) -> dict[str, object]:
+        """Revisa una cápsula de Demiurge Portátil o FreeTier Pilot elegida por el usuario.
+
+        Si el usuario pide guardarla, usa un nombre nuevo. Devuelve solo un resumen y mantiene las pruebas pendientes.
+        """
+        return continue_capsule(memory, body, name)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    def agent_export(name: str) -> dict[str, object]:
+        """Prepara una cápsula para que el usuario revise el objetivo, la versión comprobada y el siguiente paso."""
+        return export_plan(memory, name)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
     def development_workflow(
@@ -144,14 +172,28 @@ def create_server(ledger: Ledger, open_setup_window: Callable[[], bool] | None =
         memory_cues permite anotar señales previas en el plan. Los resultados observados alimentan brain_memory.
         learning_context identifica tareas comparables. En verify, comparison registra la estrategia aplicada y los
         intentos de ambos métodos desde el mismo punto de partida. Inclúyelo solo si se observaron ambos resultados.
+        En un proyecto vinculado, local_check declara una prueba local de un archivo autorizado. Usa file_exists,
+        json_object, contains_text, html_links o html_editorial con path relativo. contains_text recibe el texto esperado.
+        html_links comprueba fragmentos en el mismo HTML. html_editorial comprueba español, título y encabezado.
         Si status ofrece delegation_suggestion, muéstrala como opción para el usuario y conserva la prueba local.
         """
         if specification is not None and workspace:
             specification = replace(specification, learning_project=workspace.identity)
         return project_workflow(
             memory, name, operation=operation, revision=revision, specification=specification,
-            plan=plan, result=result, details=details,
+            plan=plan, result=result, details=details, workspace_root=workspace.root if workspace else None,
         )
+
+    @server.tool(annotations=ToolAnnotations(destructiveHint=False, openWorldHint=False))
+    async def agent_check(name: str, revision: int) -> dict[str, object]:
+        """Ejecuta las comprobaciones de archivos autorizadas en un plan de la carpeta vinculada.
+
+        Guarda el resultado observado de cada comprobación. Las independientes avanzan en paralelo.
+        Si hace falta resolver un bloqueo o completar una tarea manual, devuelve el pendiente al chat.
+        """
+        if workspace is None:
+            raise ValueError("Vincula Demiurge a la carpeta del proyecto para ejecutar comprobaciones de archivos.")
+        return await asyncio.to_thread(run_project_checks, memory, workspace, name, revision)
 
     @server.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True, openWorldHint=False))
     def learning_memory(project: str | None = None, operation: MemoryOperation = "status",

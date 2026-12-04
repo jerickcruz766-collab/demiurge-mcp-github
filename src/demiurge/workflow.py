@@ -1,6 +1,7 @@
 """Local, revisioned work from specification to verification."""
 
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from time import time_ns
 from typing import Literal
 
@@ -9,6 +10,7 @@ from .cognition import MemoryEvent, recall
 from .discovery import run_discovery, signal_names
 from .learning import Comparison, observation, recommendation
 from .ledger import Ledger
+from .local_checks import CHECK_KINDS, LocalCheck, read_artifact, relative_check_path
 
 Operation = Literal["status", "specify", "plan", "review", "verify", "store_advice"]
 REPEATED_FAILURE_THRESHOLD = 3
@@ -37,6 +39,7 @@ class WorkItem:
     after: list[int] = field(default_factory=list)
     learning_context: str | None = None
     memory_cues: list[str] = field(default_factory=list)
+    local_check: LocalCheck | None = None
 
 
 @dataclass(frozen=True)
@@ -109,6 +112,16 @@ def plan_data(plan: WorkPlan, specification: dict) -> dict:
             task["learning_context"] = work_name(item.learning_context)
         if item.memory_cues:
             task["memory_cues"] = signal_names(item.memory_cues)
+        if item.local_check is not None:
+            check = item.local_check
+            if check.kind not in CHECK_KINDS:
+                raise ValueError("Selecciona una comprobación de archivo admitida.")
+            if (check.kind == "contains_text") != (check.text is not None):
+                raise ValueError("Indica el texto esperado únicamente en una comprobación contains_text.")
+            path = relative_check_path(note(check.path, 200, "La ruta del archivo"))
+            task["local_check"] = {"kind": check.kind, "path": path.as_posix()}
+            if check.text is not None:
+                task["local_check"]["text"] = note(check.text, 180, "El texto esperado")
         tasks.append(task)
     return {"approach": note(plan.approach, 600, "El enfoque técnico"), "tasks": tasks}
 
@@ -126,7 +139,16 @@ def is_passed(results: dict, task: int) -> bool:
     return results.get(str(task), {}).get("outcome") == "passed"
 
 
-def verify_task(snapshot: dict, result: Verification) -> dict:
+def dependency_ids(tasks: list[dict], task_id: int) -> set[int]:
+    ancestors = set(tasks[task_id - 1]["after"])
+    for candidate in reversed(tasks[:task_id - 1]):
+        if candidate["id"] in ancestors:
+            ancestors.update(candidate["after"])
+    return ancestors
+
+
+def verify_task(snapshot: dict, result: Verification, *, artifact_sha256: str | None = None,
+                workspace_root: Path | None = None) -> dict:
     plan = snapshot["plan"]
     if not plan or any(not row["tasks"] for row in coverage(snapshot)):
         raise ValueError("Guarda un plan que cubra todos los requisitos antes de registrar resultados.")
@@ -137,14 +159,29 @@ def verify_task(snapshot: dict, result: Verification) -> dict:
     results = snapshot["results"]
     if any(not is_passed(results, dependency) for dependency in task["after"]):
         raise ValueError("Verifica primero las tareas de las que depende este paso.")
+    if workspace_root is not None:
+        if "local_check" in task:
+            raise ValueError("Ejecuta agent_check para registrar esta comprobación automática.")
+        if result.outcome == "passed":
+            for parent in sorted(dependency_ids(tasks, result.task)):
+                check = tasks[parent - 1].get("local_check")
+                if check is None:
+                    continue
+                previous_file = results.get(str(parent), {})
+                read_content = check["kind"] != "file_exists"
+                artifact = read_artifact(workspace_root, check["path"], read_content=read_content)
+                if (not is_passed(results, parent) or artifact.problem
+                        or (read_content and artifact.digest != previous_file.get("artifact_sha256"))):
+                    raise ValueError(f"La versión del archivo de la tarea {parent} requiere una nueva comprobación antes de registrar la decisión.")
     evidence = {"outcome": result.outcome, "evidence": note(result.evidence, 400, "El resultado observado")}
+    if artifact_sha256 is not None:
+        evidence["artifact_sha256"] = artifact_sha256
     previous = results.get(str(result.task), {})
     if result.comparison is not None:
         evidence["comparison"] = asdict(result.comparison)
-    if evidence == previous or (result.comparison is None and
-                                all(previous.get(key) == value for key, value in evidence.items())):
-        return snapshot
-    if all(previous.get(key) == evidence[key] for key in ("outcome", "evidence")):
+    if all(previous.get(key) == evidence.get(key) for key in ("outcome", "evidence", "artifact_sha256")):
+        if evidence == previous or result.comparison is None:
+            return snapshot
         return {**snapshot, "results": {**results, str(result.task): evidence}}
     # Subsequent tasks can depend on evidence that just changed.
     affected = {result.task}
@@ -275,6 +312,7 @@ def project_workflow(
     ledger: Ledger, name: str, operation: Operation = "status", revision: int | None = None,
     specification: Specification | None = None, plan: WorkPlan | None = None,
     result: Verification | None = None, details: bool = False, *, advice: DelegationAdvice | None = None,
+    artifact_sha256: str | None = None, workspace_root: Path | None = None,
 ) -> dict:
     name = work_name(name)
     payloads = {key for key, value in (("specify", specification), ("plan", plan), ("verify", result), ("store_advice", advice))
@@ -314,7 +352,7 @@ def project_workflow(
     elif advice is not None:
         updated = store_delegation_advice(snapshot, advice)
     else:
-        updated = verify_task(snapshot, result)
+        updated = verify_task(snapshot, result, artifact_sha256=artifact_sha256, workspace_root=workspace_root)
         project = snapshot["specification"].get("learning_project")
         task = snapshot["plan"]["tasks"][result.task - 1]
         prior = snapshot["results"].get(str(result.task), {}).get("outcome")
