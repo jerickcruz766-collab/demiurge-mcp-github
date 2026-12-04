@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Demiurge Portátil</title>
+  <!-- portable-style -->
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Demiurge Portátil</h1>
+      <p>Prepara una tarea para ChatGPT, Claude u otro chat. Revisa su propuesta y guárdala para continuar en Demiurge.</p>
+    </header>
+    <section aria-labelledby="prepare-heading">
+      <h2 id="prepare-heading">Preparar la petición</h2>
+      <label for="resume-file">Retomar un plan exportado (opcional)</label>
+      <input id="resume-file" type="file" accept=".json,application/json">
+      <label for="recipe">Cargar ejemplo</label>
+      <select id="recipe">
+        <option value="">Elige un ejemplo</option>
+        <option value="application">Aplicación web</option>
+        <option value="marketing">Página de marketing</option>
+        <option value="community">Página de comunidad</option>
+      </select>
+      <label for="goal">Objetivo</label>
+      <textarea id="goal" rows="2" maxlength="240" autocomplete="off" placeholder="¿Qué quieres que haga la primera entrega?"></textarea>
+      <label for="criterion">¿Cómo sabrás que funciona?</label>
+      <textarea id="criterion" rows="2" maxlength="155" autocomplete="off" placeholder="Describe una acción que puedas comprobar."></textarea>
+      <button id="prepare" type="button">Generar petición</button>
+      <div id="prompt-area" hidden>
+        <label for="prompt">Petición para el chat</label>
+        <textarea id="prompt" rows="8" readonly></textarea>
+        <button id="copy" type="button">Copiar petición</button>
+      </div>
+    </section>
+    <section aria-labelledby="review-heading" id="review-area" hidden>
+      <h2 id="review-heading">Revisar la propuesta</h2>
+      <label for="reply">Pega el bloque JSON que respondió el chat</label>
+      <textarea id="reply" rows="5" maxlength="16000" autocomplete="off"></textarea>
+      <button id="review" type="button">Revisar respuesta</button>
+      <div id="result" hidden>
+        <h3>Propuestas pendientes de comprobar</h3>
+        <ul id="proposals"></ul>
+        <h3>Siguiente paso sugerido</h3>
+        <p id="next-step"></p>
+        <button id="save" type="button">Descargar cápsula</button>
+      </div>
+    </section>
+    <p id="notice" role="status" aria-live="polite"></p>
+  </main>
+  <!-- portable-script -->
+</body>
+</html>

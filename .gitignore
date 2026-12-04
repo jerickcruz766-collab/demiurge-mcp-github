@@ -4,10 +4,7 @@ __pycache__/
 *.egg-info/
 build/
 dist/
-*.mcpb
 .env*
 .demiurge/
 eval-runs/
 /.agents/plugins/marketplace.json
-/.codex/config.toml
-/.codex/hooks.json

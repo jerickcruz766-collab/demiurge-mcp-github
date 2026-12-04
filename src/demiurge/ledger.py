@@ -70,6 +70,12 @@ class Ledger:
                     name TEXT NOT NULL, revision INTEGER NOT NULL, snapshot TEXT NOT NULL,
                     PRIMARY KEY(name, revision)
                 );
+                CREATE TABLE IF NOT EXISTS file_check_cache (
+                    fingerprint TEXT PRIMARY KEY, outcome TEXT NOT NULL, evidence TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS project_waits (
+                    name TEXT PRIMARY KEY, state TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS learning_observations (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     project TEXT NOT NULL, context TEXT NOT NULL, strategy TEXT NOT NULL, workflow TEXT NOT NULL,
@@ -166,8 +172,17 @@ class Ledger:
             db.execute("DELETE FROM profiles WHERE provider=?", (provider,))
             db.execute("DELETE FROM model_preferences WHERE provider=?", (provider,))
 
-    def save_checkpoint(self, name: str, snapshot: dict[str, object]) -> None:
+    def save_checkpoint(self, name: str, snapshot: dict[str, object], *, create_only: bool = False) -> None:
         with self.connect() as db:
+            if create_only:
+                stored = json.dumps(snapshot, ensure_ascii=False)
+                request = db.execute("INSERT INTO work_checkpoints VALUES (?, ?) ON CONFLICT(name) DO NOTHING",
+                                     (name, stored))
+                if not request.rowcount:
+                    row = db.execute("SELECT snapshot FROM work_checkpoints WHERE name=?", (name,)).fetchone()
+                    if json.loads(row[0]) != snapshot:
+                        raise FileExistsError("Ya existe un punto de control distinto. Elige otro nombre.")
+                return
             db.execute(
                 """INSERT INTO work_checkpoints VALUES (?, ?)
                    ON CONFLICT(name) DO UPDATE SET snapshot=excluded.snapshot""",
@@ -178,6 +193,26 @@ class Ledger:
         with self.connect() as db:
             row = db.execute("SELECT snapshot FROM work_checkpoints WHERE name=?", (name,)).fetchone()
         return json.loads(row[0]) if row else None
+
+    def read_file_check(self, fingerprint: str) -> tuple[str, str] | None:
+        with self.connect() as db:
+            return db.execute("SELECT outcome, evidence FROM file_check_cache WHERE fingerprint = ?",
+                              (fingerprint,)).fetchone()
+
+    def save_file_check(self, fingerprint: str, outcome: str, evidence: str) -> None:
+        with self.connect() as db:
+            db.execute("INSERT OR IGNORE INTO file_check_cache VALUES (?, ?, ?)", (fingerprint, outcome, evidence))
+            db.execute("DELETE FROM file_check_cache WHERE rowid <= (SELECT MAX(rowid) - 256 FROM file_check_cache)")
+
+    def read_wait(self, name: str) -> dict | None:
+        with self.connect() as db:
+            row = db.execute("SELECT state FROM project_waits WHERE name = ?", (name,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_wait(self, name: str, state: dict) -> None:
+        with self.connect() as db:
+            db.execute("INSERT INTO project_waits VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET state=excluded.state",
+                       (name, json.dumps(state, ensure_ascii=False)))
 
     def load_workflow(self, name: str, revision: int | None = None) -> tuple[int, dict] | None:
         with self.connect() as db:

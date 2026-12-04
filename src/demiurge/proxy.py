@@ -191,8 +191,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers_for(200, "text/html; charset=utf-8", len(data))
                 self.wfile.write(data)
                 return
+            if path == "/portable":
+                from .continuation import portable_page
+
+                data = portable_page(standalone=False).encode("utf-8")
+                self.headers_for(200, "text/html; charset=utf-8", len(data))
+                self.wfile.write(data)
+                return
             assets = {"/app.js": ("app.js", "text/javascript"),
-                      "/style.css": ("style.css", "text/css")}
+                      "/style.css": ("style.css", "text/css"),
+                      "/portable.css": ("portable.css", "text/css"),
+                      "/portable.js": ("portable.js", "text/javascript")}
             if path in assets:
                 name, content_type = assets[path]
                 data = files("demiurge").joinpath("web", name).read_bytes()

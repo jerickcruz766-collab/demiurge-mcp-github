@@ -689,7 +689,7 @@ class ReleaseTests(unittest.TestCase):
             reviewer = send.call_args_list[1].args[2][1]["content"]
             self.assertEqual(json.loads(reviewer), {"pregunta": "Pregunta actual", "respuesta_a_revisar": "Borrador"})
 
-    def test_all_six_client_configs_keep_the_executable_path_and_args(self):
+    def test_client_configs_keep_the_executable_path_and_args(self):
         for client in CLIENTS:
             config = client_config(client, "C:\\Program Files\\Python\\python.exe")
             self.assertIn("Program Files", config)

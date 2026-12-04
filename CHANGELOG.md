@@ -1,3 +1,18 @@
+## 0.1.0-beta.19 · 3 de diciembre de 2026
+
+- Evidencia local asociada al SHA-256 de cada archivo y reutilización de comprobaciones cuando los bytes y criterios coinciden.
+- Revisiones humanas vinculadas a la versión exacta del artefacto.
+- Exportación de resúmenes a Demiurge Portátil y reanudación de esperas guardadas con el plazo original.
+- Paquete MCPB reproducible y verificado. SHA-256: `49a375c7559a370e89e7466701fe1783394b2a80d335c8effbadcf66a406b014`.
+
+## 0.1.0-beta.18 · 3 de diciembre de 2026
+
+- Instalación por carpeta para OpenCode V1/V2 y Claude Code, con configuración previa preservada.
+- Cápsulas de continuidad para Demiurge Portátil y skills opcionales para clientes compatibles.
+
+## 0.1.0-beta.17 · 3 de diciembre de 2026
+
+- Agente local con comprobaciones de archivos paralelas y reanudables, revisión humana pendiente y perfiles opcionales para Codex.
 # Cambios de Demiurge MCP
 
 ## 0.1.0-beta.16 · 2 de diciembre de 2026

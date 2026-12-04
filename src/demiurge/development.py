@@ -212,7 +212,8 @@ def work_name(name: str) -> str:
     return name
 
 
-def work_checkpoint(ledger: Ledger, name: str, snapshot: Checkpoint | None = None) -> dict[str, object]:
+def work_checkpoint(ledger: Ledger, name: str, snapshot: Checkpoint | None = None,
+                    *, create_only: bool = False) -> dict[str, object]:
     name = work_name(name)
     if snapshot is None:
         saved = ledger.load_checkpoint(name)
@@ -228,5 +229,5 @@ def work_checkpoint(ledger: Ledger, name: str, snapshot: Checkpoint | None = Non
     ))
     if SECRET.search(str(data)):
         raise ValueError("Quita la credencial del resumen antes de guardar el punto de control.")
-    ledger.save_checkpoint(name, data)
+    ledger.save_checkpoint(name, data, create_only=create_only)
     return {"name": name, "status": "saved"}

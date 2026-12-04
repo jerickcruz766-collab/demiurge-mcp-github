@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-CLIENTS = ("claude-desktop", "claude-code", "codex", "opencode", "gemini", "antigravity")
+CLIENTS = ("claude-desktop", "claude-code", "codex", "opencode", "opencode-v2", "gemini", "antigravity")
 
 
 def client_config(client: str, python: str | None = None, *, project_root: Path | None = None) -> str:
@@ -24,10 +24,15 @@ def client_config(client: str, python: str | None = None, *, project_root: Path 
             f"args = {json.dumps(args, ensure_ascii=False)}\n"
             "tool_timeout_sec = 200\n"
         )
-    if client == "opencode":
+    if client in {"opencode", "opencode-v2"}:
+        server = {"type": "local", "command": [executable, *args]}
+        if client == "opencode":
+            mcp = {"demiurge": {**server, "enabled": True}}
+        else:
+            mcp = {"servers": {"demiurge": {**server, "codemode": False}}}
         return json.dumps({
             "$schema": "https://opencode.ai/config.json",
-            "mcp": {"demiurge": {"type": "local", "command": [executable, *args], "enabled": True}},
+            "mcp": mcp,
         }, ensure_ascii=False, indent=2)
     return json.dumps(
         {"mcpServers": {"demiurge": {"command": executable, "args": args}}},
@@ -135,7 +140,7 @@ dependencies = ["mcp>=1.30,<2", "keyring>=25,<26"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-demiurge = ["web/*"]
+demiurge = ["web/*", "skills/*/SKILL.md"]
 """
     with output.open("xb") as handle, ZipFile(handle, "w", ZIP_DEFLATED) as archive:
         def add(name: str, data: str | bytes) -> None:
@@ -154,6 +159,10 @@ demiurge = ["web/*"]
         for resource in sorted(package.joinpath("web").iterdir(), key=lambda item: item.name):
             if resource.is_file():
                 add("src/demiurge/web/" + resource.name, resource.read_bytes())
+        for directory in sorted(package.joinpath("skills").iterdir(), key=lambda item: item.name):
+            document = directory.joinpath("SKILL.md")
+            if document.is_file():
+                add(f"src/demiurge/skills/{directory.name}/SKILL.md", document.read_bytes())
         for resource in sorted(distribution("demiurge-mcp").files or (), key=str):
             if resource.parent.name == "licenses" and resource.name in {"LICENSE", "THIRD_PARTY_NOTICES.md"}:
                 add(resource.name, resource.read_binary())

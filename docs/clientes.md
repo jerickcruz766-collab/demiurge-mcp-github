@@ -1,13 +1,15 @@
 # Conectar Demiurge a tu cliente
 
+Para elegir el recorrido por plan, consulta [OpenCode, Claude y ChatGPT](planes-y-clientes.md).
+
 Instala Demiurge o abre `Abrir_Demiurge.cmd` y conecta un proveedor en el panel. En **Usar el mismo MCP en mi asistente**, elige el cliente para obtener el bloque de configuración. El panel y las herramientas MCP comparten los proveedores que habilitaste. También puedes preparar el servidor antes de conectar una clave y usar `provider_guide`.
 
 | Cliente | Comando de configuración | Ubicación o registro |
 | --- | --- | --- |
-| Codex | `demiurge install-project` | Ejecuta el instalador en la carpeta donde quieres usar la memoria. |
+| Codex | `demiurge mcp-config codex` | Agrega el bloque TOML a tu configuración de Codex o usa `codex mcp add` como se muestra abajo. |
 | Claude Code | `demiurge mcp-config claude-code` | Usa el comando de alta de Claude Code o pasa el JSON con `claude --mcp-config RUTA_JSON`. |
 | Claude Desktop | Instala la extensión `.mcpb` | Disponible con Claude Free. También puedes generar el JSON con `demiurge mcp-config claude-desktop`. |
-| OpenCode | `demiurge mcp-config opencode` | Añade la entrada al bloque `mcp` de `opencode.json`. |
+| OpenCode V1 y V2 | `demiurge install-project --client opencode` o `--client opencode-v2` | Instala la entrada de la versión elegida en `opencode.json` y vincula la carpeta. |
 | Gemini CLI | `demiurge mcp-config gemini` | Añade la entrada a `mcpServers` en `~/.gemini/settings.json`. |
 | Antigravity | `demiurge mcp-config antigravity` | Usa `.agents/mcp_config.json` para el proyecto o `~/.gemini/config/mcp_config.json` para todos tus proyectos. |
 
@@ -15,9 +17,7 @@ Instala Demiurge o abre `Abrir_Demiurge.cmd` y conecta un proveedor en el panel.
 
 ## Codex en Windows
 
-Desde la carpeta que quieres vincular, con Demiurge instalado en tu entorno de Python, ejecuta `demiurge install-project`. [Instalación por proyecto](memoria-por-proyecto.md)
-
-Para registrar la instalación en modo general, ejecuta lo siguiente desde la carpeta de Demiurge:
+Desde la carpeta de Demiurge:
 
 ```powershell
 $demiurgePython = (Resolve-Path .\.venv\Scripts\python.exe).Path
@@ -28,6 +28,8 @@ codex mcp list
 Abre una sesión nueva y revisa `/mcp`. Pide «Usa la herramienta de Demiurge para mostrar el catálogo». El registro anterior configura MCP en Codex. El plugin de optimización se activa por separado en el [piloto](evaluacion.md). [Documentación de MCP en Codex](https://developers.openai.com/codex/mcp)
 
 ## ChatGPT Free y planes de pago
+
+El chat normal puede empezar con [Demiurge Portátil](planes-y-clientes.md#chat-normal). Codex local también está incluido en ChatGPT Free, con su cupo de uso. [Planes de Codex](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan)
 
 ### Work de escritorio con ejecución local
 
@@ -52,7 +54,7 @@ El acceso a claves, la delegación real y la continuidad de tareas desde la web 
 ## Claude Desktop con Claude Free
 
 1. Abre **Configuración → Aplicación de escritorio → Extensiones → Configuración avanzada**.
-2. Elige **Instalar extensión** y selecciona `demiurge-0.1.0-beta.16.mcpb`. Claude Desktop prepara el entorno de la extensión. Usa **Carpeta del proyecto** si quieres que el chat use automáticamente la memoria de esa carpeta. [Memoria por proyecto](memoria-por-proyecto.md)
+2. Elige **Instalar extensión** y selecciona `demiurge-0.1.0-beta.19.mcpb`. Claude Desktop prepara el entorno de la extensión. Usa **Carpeta del proyecto** para vincular la memoria y ejecutar comprobaciones locales de un plan. [Memoria por proyecto](memoria-por-proyecto.md) · [Agente local](agente-local.md)
 3. Abre un chat normal y comprueba que aparece **Demiurge** en **+ → Conectores**.
 4. Escribe «Practiquemos con Demiurge sin clave. Simula que un proveedor avisa que agotó su cuota». El ensayo debe indicar cero solicitudes reales.
 
@@ -73,7 +75,7 @@ Desde el chat normal también puedes pedir «Usa la guía de Demiurge para plane
 
 ### Actualizar la extensión
 
-En **Extensiones → Configuración avanzada → Instalar extensión**, abre el paquete más reciente y confirma el cambio en Claude. Obtén el archivo de **Releases** o compílalo desde el código fuente. Las conexiones de NVIDIA, AMD y los demás proveedores se recuperan del almacén local. [Compilación](../README.md#compila-y-verifica)
+En **Extensiones → Configuración avanzada → Instalar extensión**, abre el paquete más reciente y confirma el cambio en Claude. En este proyecto, la copia local se ofrece siempre como `dist/claude-desktop/Demiurge-MCP.mcpb`. Cuando tengas el selector abierto, puedes pegar la ruta completa del archivo en **Nombre de archivo**. Las conexiones de NVIDIA, AMD y los demás proveedores se recuperan del almacén local.
 
 Las betas distribuidas como archivos se actualizan manualmente. Claude puede actualizar automáticamente las extensiones que se distribuyen desde su directorio oficial. [Actualizaciones en Claude Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop)
 
