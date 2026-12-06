@@ -86,9 +86,16 @@ def setup(args) -> None:
             return
     model = select_model(provider, model)
     print(f"\nDestino de la prueba {provider.endpoint}\nModelo {model}")
+    if provider.experimental:
+        print("Puente experimental: Demiurge no arranca ni controla este servicio. "
+              "Comprueba antes que ya está en ejecución en tu equipo.")
     print(f"Pregunta de práctica «{PRACTICE_PROMPT}»")
-    print("Es una sola petición. Si el proyecto tiene facturación, revisa antes sus condiciones."
-          if provider.key_env else "Elige un modelo local descargado y desactiva las funciones cloud en Ollama.")
+    if provider.key_env:
+        print("Es una sola petición. Si el proyecto tiene facturación, revisa antes sus condiciones.")
+    elif provider.experimental:
+        print("Es una sola petición al puente local. Revisa el ToS del sitio web que automatiza.")
+    else:
+        print("Elige un modelo local descargado y desactiva las funciones cloud en Ollama.")
     if not consent("¿Enviar ahora la pregunta de práctica?"):
         return
     key = read_key(provider_id)
@@ -222,6 +229,12 @@ def parser() -> argparse.ArgumentParser:
     dashboard = commands.add_parser("start", help="Abre el panel web y activa el cambio automático de proveedor")
     dashboard.add_argument("--port", type=automatic_port, default=0, help="Puerto local. El 0 elige uno libre.")
     dashboard.set_defaults(handler=dashboard_command)
+    setup_ui = commands.add_parser(
+        "open-ui", help="Abre el formulario local de claves en una URL fija y guardada",
+    )
+    setup_ui.add_argument("--port", type=automatic_port, default=0,
+                          help="Puerto local fijo. El 0 reutiliza el guardado y, si falta, elige uno libre.")
+    setup_ui.set_defaults(handler=open_ui_command)
     guide_web = commands.add_parser("guide-web", help="Genera la página de alta con enlaces oficiales")
     guide_web.add_argument("--out", type=Path, default=Path("activa-tus-apis.html"))
     guide_web.set_defaults(handler=guide_web_command)
@@ -418,6 +431,12 @@ def dashboard_command(args) -> None:
     from .proxy import start_dashboard
 
     start_dashboard(args.port)
+
+
+def open_ui_command(args) -> None:
+    from .proxy import serve_setup_window
+
+    serve_setup_window(args.port)
 
 
 def guide_web_command(args) -> None:

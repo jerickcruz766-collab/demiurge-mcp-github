@@ -7,6 +7,14 @@ from dataclasses import dataclass, replace
 
 @dataclass(frozen=True)
 class Provider:
+    """A destination offered by the catalog.
+
+    ``experimental`` marks bridges that depend on an external service we do not
+    control (a browser MCP or a local shim). They are documented here, stay out
+    of the setup cards and are only used when the user connects them explicitly.
+    ``timeout`` overrides the default read timeout in seconds.
+    """
+
     name: str
     access: str
     site: str
@@ -16,6 +24,8 @@ class Provider:
     key_env: str | None = None
     model: str | None = None
     models: tuple[str, ...] = ()
+    experimental: bool = False
+    timeout: int | None = None
 
 
 PROVIDERS = {
@@ -119,6 +129,41 @@ PROVIDERS = {
         ),
         "http://127.0.0.1:11434/v1/chat/completions",
         model="qwen2.5:1.5b",
+    ),
+    "muse": Provider(
+        "Muse (Muse-Chat-MCP)",
+        "Experimental. Meta Muse con tu sesión de Chrome mediante un shim local. Sin clave.",
+        "https://github.com/duclm1x1/Muse-Chat-MCP",
+        "https://github.com/duclm1x1/Muse-Chat-MCP#use-the-openai-compatible-shim",
+        (
+            "Instala Node.js 18 o superior y clona Muse-Chat-MCP en una carpeta propia.",
+            "Ejecuta npm install y después npm run selftest para iniciar sesión una vez en tu cuenta de Meta.",
+            "Arranca el servidor con node muse-server.mjs. El shim OpenAI-compatible escucha en 127.0.0.1:8787.",
+            "Comprueba con curl http://127.0.0.1:8787/v1/models que el shim responde antes de conectar.",
+            "Demiurge solo habla con el shim local; la sesión del navegador y el ToS de Muse son tuyos.",
+        ),
+        "http://127.0.0.1:8787/v1/chat/completions",
+        model="muse-spark-1.3",
+        models=(
+            "muse-spark-1.3",
+            "muse",
+        ),
+        experimental=True,
+        timeout=240,
+    ),
+    "agentify": Provider(
+        "Agentify Desktop",
+        "Experimental. MCP externo para ChatGPT, Claude, Gemini, AI Studio, Perplexity y Grok. Sin clave.",
+        "https://github.com/agentify-sh/desktop",
+        "https://github.com/agentify-sh/desktop#mcp-server",
+        (
+            "Instala Node.js 20 o superior y arranca Agentify con npx @agentify/desktop.",
+            "En el centro de control, abre una pestaña del sitio web e inicia sesión con tu cuenta.",
+            "Registra el servidor MCP con npx @agentify/desktop mcp en tu cliente MCP.",
+            "Demiurge no puede usar este proveedor por HTTP: Agentify expone tools MCP agentify_*, no Chat Completions.",
+            "Se documenta para delegar desde el cliente MCP. Para Demiurge, usa Muse o un proveedor con API.",
+        ),
+        experimental=True,
     ),
     "github": Provider(
         "GitHub Models",

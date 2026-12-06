@@ -15,7 +15,7 @@ from .client import (
 from .credentials import stored_key
 from .ledger import Ledger, Profile
 
-DELEGATION_ORDER = ("ollama", "openrouter", "groq", "gemini", "nvidia", "amd")
+DELEGATION_ORDER = ("ollama", "openrouter", "groq", "gemini", "nvidia", "amd", "muse")
 FAILOVER_STATUS = {401, 402, 429, 502, 503, 504}
 CONSULT_MAX_CHARS = 4000
 CONSULT_MAX_TOKENS = 512

@@ -152,8 +152,11 @@ run()
                         {tool.name for tool in listing.tools},
                         {"open_setup", "provider_guide", "usage_status", "consult_oracle", "consult_council",
                          "inspect_visual", "development_guide", "task_checkpoint", "development_workflow",
-                         "confirm_delegation", "send_delegation", "learning_memory", "research_method", "discover_checks",
-                         "brain_memory", "workspace_context", "agent_check", "continue_from_capsule", "agent_export"},
+                         "confirm_delegation", "send_delegation", "learning_memory", "learning_evidence",
+                         "research_method", "discover_checks",
+                         "brain_memory", "workspace_context", "agent_check", "continue_from_capsule", "agent_export",
+                         "acceptance_check", "drift_score", "drift_escalate", "drift_report",
+                         "swarm_create", "swarm_post", "swarm_status", "swarm_step"},
                     )
                     plan = await session.call_tool("development_guide", {
                         "goal": "Haz una página web con base de datos",

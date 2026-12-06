@@ -6,8 +6,15 @@ from importlib.resources import files
 from .catalog import MODEL_MENU_PROVIDERS, PROVIDERS, model_reasoning_options
 
 SIGNUP_PROVIDERS = ("openrouter", "groq", "gemini", "nvidia", "amd", "ollama", "opencode")
-KEY_PROVIDERS = (*MODEL_MENU_PROVIDERS, *(provider for provider in SIGNUP_PROVIDERS
-                                        if PROVIDERS[provider].key_env and provider not in MODEL_MENU_PROVIDERS))
+_PREFERRED_KEY_PROVIDERS = ("nvidia", "amd", "gemini", "vertex", "openai", "openrouter", "groq")
+KEY_PROVIDERS = tuple(
+    provider for provider in _PREFERRED_KEY_PROVIDERS
+    if provider in PROVIDERS and PROVIDERS[provider].key_env and PROVIDERS[provider].endpoint is not None
+)
+KEY_PROVIDERS += tuple(
+    provider for provider, config in PROVIDERS.items()
+    if config.key_env and config.endpoint is not None and provider not in KEY_PROVIDERS
+)
 LOCAL_ASSETS = '<link rel="stylesheet" href="/style.css">\n  <script src="/app.js" defer></script>'
 CALL_TO_ACTION = {
     "nvidia": "Crear clave en NVIDIA Build",
@@ -17,9 +24,11 @@ CALL_TO_ACTION = {
 }
 
 
-def connection_form(provider_id: str) -> str:
+def connection_form(provider_id: str, *, expanded: bool = False) -> str:
     provider = PROVIDERS[provider_id]
-    if provider.endpoint is None:
+    if provider.endpoint is None or provider.experimental:
+        # External bridges are connected from the CLI only; the local dashboard
+        # never asks for a bridge key or silently probes an external process.
         return ""
     name = escape(provider.name)
     key = (
@@ -75,13 +84,13 @@ def connection_form(provider_id: str) -> str:
               </details>"""
     )
     return f"""
-          <details class="activate">
-            <summary>{'Conectar mi clave' if key else 'Conectar Ollama'}</summary>
+          <details class="activate"{' open' if expanded else ''}>
+            <summary>{'Conectar mi clave' if key else f'Conectar {name}'}</summary>
             <form class="provider-form" method="post" action="/setup/connect" autocomplete="off" data-provider="{provider_id}">
               {key}
               {model_select}
               {optional_fallback}
-              <p class="credential-note">{'Demiurge verifica la clave con ese proveedor y la guarda en el almacén de este equipo.' if key else 'Abre Ollama en tu equipo y descarga el modelo antes de conectar.'}</p>
+              <p class="credential-note">{'Demiurge verifica la clave con ese proveedor y la guarda en el almacén de este equipo.' if key else f'Comprueba que {name} está en ejecución en este equipo antes de conectar.'}</p>
               <div class="provider-actions">
                 <button type="submit" disabled>Conectar y probar</button>
                 <button class="secondary" type="button" data-disconnect hidden>Desconectar</button>
@@ -91,7 +100,8 @@ def connection_form(provider_id: str) -> str:
           </details>"""
 
 
-def provider_cards(providers: tuple[str, ...] = SIGNUP_PROVIDERS, *, interactive: bool = False) -> str:
+def provider_cards(providers: tuple[str, ...] = SIGNUP_PROVIDERS, *, interactive: bool = False,
+                   expanded_forms: bool = False) -> str:
     cards = []
     for provider_id in providers:
         provider = PROVIDERS[provider_id]
@@ -123,7 +133,7 @@ def provider_cards(providers: tuple[str, ...] = SIGNUP_PROVIDERS, *, interactive
             <ol>{steps}</ol>
             {reference}
           </details>
-          {connection_form(provider_id) if interactive else ""}
+          {connection_form(provider_id, expanded=expanded_forms) if interactive else ""}
         </article>""")
     return "\n".join(cards)
 
@@ -159,10 +169,11 @@ def render_key_setup() -> str:
     web = files("demiurge").joinpath("web")
     template = web.joinpath("setup.html").read_text(encoding="utf-8")
     options = "".join(
-        f'<option value="{provider}">{escape(PROVIDERS[provider].name)}{" · Recomendado" if provider == "nvidia" else ""}</option>'
+        f'<option value="{provider}"{" selected" if provider == "nvidia" else ""}>'
+        f'{escape(PROVIDERS[provider].name)}{" · Recomendado" if provider == "nvidia" else ""}</option>'
         for provider in KEY_PROVIDERS
     )
     return (template.replace("<!-- assets -->", LOCAL_ASSETS)
             .replace("<!-- rehearsal -->", web.joinpath("rehearsal.html").read_text(encoding="utf-8"))
             .replace("<!-- options -->", options)
-            .replace("<!-- providers -->", provider_cards(KEY_PROVIDERS, interactive=True)))
+            .replace("<!-- providers -->", provider_cards(KEY_PROVIDERS, interactive=True, expanded_forms=True)))

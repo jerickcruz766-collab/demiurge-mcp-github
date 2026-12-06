@@ -58,12 +58,68 @@ a:focus-visible, summary:focus-visible { outline: 3px solid #50967e; outline-off
 #status:empty { display: none; }
 #key-help, #usage { color: #405b51; font-size: .92rem; }
 pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
-.setup-window { max-width: 38rem; }
-.setup-window .providers { grid-template-columns: minmax(0, 1fr); }
-.setup-window [hidden] { display: none; }
+.setup-window { max-width: 54rem; margin: 0 auto; padding: 1.4rem 1.2rem 2rem; color: #192a23; }
+.setup-window [hidden] { display: none !important; }
+.setup-window .setup-topbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 0 1.2rem; }
+.setup-brand { display: inline-flex; align-items: center; gap: .55rem; color: #183c30; font-size: 1.08rem; font-weight: 780; text-decoration: none; }
+.setup-brand:hover { color: #0b5d43; }
+.setup-mark { display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: .65rem; background: #194e3b; color: #fff; font-size: 1.05rem; font-weight: 800; }
+.setup-brand-tag { margin-left: .1rem; color: #5f756a; font-size: .68rem; font-weight: 750; letter-spacing: .1em; }
+.local-badge { display: inline-flex; align-items: center; gap: .45rem; padding: .42rem .7rem; border: 1px solid #c6d8ce; border-radius: 999px; background: #f7faf7; color: #345c49; font-size: .82rem; font-weight: 650; }
+.local-indicator { width: .5rem; height: .5rem; border-radius: 50%; background: #25815b; box-shadow: 0 0 0 3px #e0eee5; }
+.setup-intro { position: relative; overflow: hidden; margin: 0 0 1rem; padding: clamp(1.35rem, 4vw, 2.3rem); border: 0; border-radius: 1.15rem; background: #183d30; color: #f7fbf8; }
+.setup-intro::after { position: absolute; right: -2.2rem; bottom: -4.5rem; width: 12rem; height: 12rem; border: 1px solid #ffffff1f; border-radius: 50%; box-shadow: 0 0 0 1.2rem #ffffff08, 0 0 0 2.4rem #ffffff05; content: ""; pointer-events: none; }
+.setup-kicker, .config-kicker { margin: 0 0 .65rem; color: #c2dfce; font-size: .71rem; font-weight: 780; letter-spacing: .12em; }
+.setup-kicker span { padding: 0 .28rem; color: #e6a968; }
+.setup-intro h1 { max-width: 35rem; margin: 0; font-size: clamp(2rem, 5.5vw, 3.15rem); line-height: 1.06; letter-spacing: -.04em; }
+.setup-lead { max-width: 34rem; margin: .9rem 0 0; color: #d7e5dc; font-size: 1rem; }
+.setup-steps { display: flex; flex-wrap: wrap; gap: .65rem 1.2rem; margin: 1.55rem 0 0; padding: 0; list-style: none; }
+.setup-steps li { display: inline-flex; align-items: center; gap: .5rem; color: #e1ede5; font-size: .82rem; font-weight: 620; }
+.setup-steps li > span:first-child { display: grid; width: 1.45rem; height: 1.45rem; place-items: center; border: 1px solid #87a998; border-radius: 50%; color: #fff; font-size: .75rem; }
+.setup-config { margin: 0; padding: clamp(1.1rem, 3vw, 1.65rem); border: 1px solid #d5dfd9; border-radius: 1.15rem; background: #fff; box-shadow: 0 10px 35px #243b2f0a; }
+.config-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid #e6ece8; }
+.config-kicker { margin-bottom: .25rem; color: #527463; }
+.config-heading h2 { margin: 0; color: #20362b; font-size: 1.35rem; letter-spacing: -.02em; }
+.portable-link { flex: 0 0 auto; color: #195b43; font-size: .82rem; font-weight: 680; text-underline-offset: .2em; }
+.portable-link span { padding-left: .15rem; }
+.locked-state { display: flex; gap: .9rem; align-items: flex-start; margin: 1.05rem 0; padding: 1rem; border: 1px solid #e1d7c2; border-radius: .85rem; background: #fffaf0; }
+.lock-mark { display: grid; flex: 0 0 2rem; width: 2rem; height: 2rem; place-items: center; border-radius: .65rem; background: #f0e5cf; color: #735425; font-size: 1rem; font-weight: 800; }
+.locked-state h3 { margin: 0; color: #483a21; font-size: .99rem; }
+.locked-state p { margin: .28rem 0 0; color: #66583d; font-size: .88rem; }
+.locked-state strong { color: #473819; }
+.provider-picker { max-width: 25rem; margin-top: 1rem; }
+.setup-config label { margin: 0 0 .35rem; color: #2b4337; font-size: .9rem; font-weight: 700; }
+.setup-config select { min-height: 2.9rem; border-color: #789184; border-radius: .65rem; }
+.setup-config select:disabled { border-color: #d1dad4; background: #f2f5f2; color: #5c6b62; }
+.setup-status { margin: .7rem 0 0; color: #556b5f; font-size: .85rem; }
+.setup-window .providers { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 1rem; }
+.setup-window .provider { border-color: #dce5df; border-radius: .85rem; background: #f7faf7; }
+.session-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .9rem; margin-top: 1rem; }
+.session-tools button { border-radius: .65rem; padding: .62rem .9rem; font-size: .9rem; font-weight: 680; }
+.setup-window .secondary { border-color: #7b9185; background: #fff; color: #244435; }
+.setup-window .secondary:hover { background: #eff6f1; }
+#setup-session-link { flex-basis: 100%; font-size: .83rem; }
+#copy-session-status { flex-basis: 100%; min-height: 1.2em; margin: 0; color: #315a43; font-size: .83rem; overflow-wrap: anywhere; }
+.setup-footer { display: flex; gap: .55rem; align-items: flex-start; margin: .85rem .2rem 0; color: #53695d; }
+.setup-footer p { margin: 0; font-size: .8rem; }
+.privacy-mark { color: #397355; font-size: .72rem; line-height: 1.55; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 #setup-status:empty { display: none; }
 @media (max-width: 620px) {
+  .setup-window { padding: .75rem .75rem 1.2rem; }
+  .setup-brand-tag { display: none; }
+  .config-heading { flex-direction: column; }
+  .setup-steps { gap: .55rem .9rem; }
   .providers { grid-template-columns: minmax(0, 1fr); }
+}
+@media (forced-colors: active) {
+  .setup-intro, .setup-config, .locked-state, .provider { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+  .setup-intro h1, .setup-intro p, .setup-steps li, .setup-kicker, .setup-config h2, .locked-state h3, .locked-state p { color: CanvasText; }
+  .local-indicator { outline: 1px solid CanvasText; }
+  .setup-window button, .setup-window select, .setup-window input { border: 1px solid ButtonText; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 @media (max-width: 460px) {
   main { margin: 2rem auto; }

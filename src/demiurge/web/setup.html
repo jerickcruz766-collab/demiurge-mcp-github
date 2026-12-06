@@ -3,31 +3,61 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Conectar APIs en Demiurge</title>
+  <title>Demiurge · Configuración local</title>
   <!-- assets -->
 </head>
 <body>
   <main class="setup-window">
-    <header>
-      <span class="brand">Demiurge MCP</span>
-      <h1>Empieza con Demiurge</h1>
-      <p>Las guías, los planes y los puntos de control funcionan desde el chat sin conectar ninguna API.</p>
-      <p><a href="/portable">Abrir Demiurge Portátil para un chat sin conexión MCP</a></p>
+    <header class="setup-topbar">
+      <a class="setup-brand" href="/" aria-label="Demiurge, inicio de configuración">
+        <span class="setup-mark" aria-hidden="true">D</span>
+        <span>Demiurge</span>
+        <span class="setup-brand-tag">MCP LOCAL</span>
+      </a>
+      <span class="local-badge"><span class="local-indicator" aria-hidden="true"></span>Solo en este equipo</span>
     </header>
     <!-- rehearsal -->
-    <section aria-label="Conectar un proveedor">
-      <h2>Conecta un proveedor si lo necesitas</h2>
-      <p>Empieza con NVIDIA si quieres consultar otro modelo. También puedes elegir AMD u otro proveedor.</p>
-      <label for="setup-provider">Proveedor</label>
-      <select id="setup-provider" disabled>
-        <option value="">Elige un proveedor</option>
-        <!-- options -->
-      </select>
-      <p id="setup-status" role="status">Abre esta ventana desde Demiurge en Claude.</p>
-      <div id="setup-cards" class="providers" hidden>
+    <section class="setup-intro" aria-labelledby="setup-title">
+      <p class="setup-kicker">CONFIGURACIÓN LOCAL <span>·</span> SIN CUENTA DEMIURGE</p>
+      <h1 id="setup-title">Tus modelos.<br>Tu forma de trabajar.</h1>
+      <p class="setup-lead">Conecta una API cuando la necesites. La guía, los planes y los puntos de control funcionan sin claves.</p>
+      <ol class="setup-steps" aria-label="Pasos para conectar un proveedor">
+        <li><span>1</span><span>Elige proveedor</span></li>
+        <li><span>2</span><span>Añade tu clave</span></li>
+        <li><span>3</span><span>Prueba y listo</span></li>
+      </ol>
+    </section>
+    <section class="setup-config" aria-labelledby="connect-title">
+      <div class="config-heading">
+        <div>
+          <p class="config-kicker">TUS CONEXIONES</p>
+          <h2 id="connect-title">Conecta un proveedor</h2>
+        </div>
+        <a class="portable-link" href="/portable">Abrir Demiurge Portátil <span aria-hidden="true">↗</span></a>
+      </div>
+      <div id="local-connection" class="locked-state" hidden>
+        <span class="lock-mark" aria-hidden="true">↗</span>
+        <div>
+          <h3>Abre esta pantalla desde tu asistente</h3>
+          <p>La sesión local no respondió. Vuelve al chat donde está conectado Demiurge y pide <strong>«Abre la configuración de Demiurge»</strong> otra vez.</p>
+        </div>
+      </div>
+      <p id="setup-status" class="setup-status" role="status" aria-live="polite">Todas las opciones están visibles. Pega tu clave en la ficha del proveedor que uses.</p>
+      <div id="setup-cards" class="providers">
         <!-- providers -->
       </div>
+      <div class="session-tools">
+        <button id="open-session-window" class="secondary" type="button" hidden>Abrir otra ventana</button>
+        <button id="copy-session-link" class="secondary" type="button" hidden>Copiar enlace de esta sesión</button>
+        <label class="visually-hidden" for="setup-session-link">Enlace temporal de la sesión</label>
+        <input id="setup-session-link" type="text" readonly hidden aria-describedby="copy-session-status">
+        <p id="copy-session-status" role="status" aria-live="polite">«Abrir otra ventana» crea una ventana nueva; «Copiar enlace» solo copia el acceso temporal.</p>
+      </div>
     </section>
+    <footer class="setup-footer">
+      <span class="privacy-mark" aria-hidden="true">●</span>
+      <p>Tu clave se valida en este equipo y se guarda en su almacén seguro. No se envía al chat ni a servidores de Demiurge.</p>
+    </footer>
   </main>
 </body>
 </html>

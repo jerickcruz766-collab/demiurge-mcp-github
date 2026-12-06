@@ -1,3 +1,33 @@
+# Cambios de Demiurge MCP
+
+## Próxima versión
+
+### Núcleo de auto-mejora y swarm neuronal
+
+- Se incorpora un gate de aceptación con comparación emparejada candidato/referencia, prueba exacta de permutación (2^n para n≤9), cuantil t de Student y corrección de Bonferroni por categoría. Exige `min_cases=5`; por debajo devuelve `needs_more` y no acepta nada.
+- Se separa el resto del ciclo: `fixtures.py` registra fixtures por SHA-256 con split visto/oculto, `drift.py` resume el desvío de 0 a 100 con escalada acotada y opt-in, y `self_improve.py` encadena proponente, ejecutor y gate con 8 mutaciones por generación y 3 generaciones al día.
+- Se añaden las tablas `self_improve_*` y `drift_events` al ledger, y cuatro herramientas MCP: `acceptance_check`, `drift_score`, `drift_escalate` y `drift_report`.
+- Se implementa el swarm neuronal en `swarm.py`: neuronas con activación, umbral, peso por rol y periodo refractario, tablero con digest SHA-256, `decide()` limitado a tres propuestas y un verificador inhibidor que es el único que puede marcar `accepted` porque reutiliza el gate. Cuatro herramientas nuevas: `swarm_create`, `swarm_post`, `swarm_status` y `swarm_step`.
+- Se documentan el diseño y los límites en `docs/nucleo-auto-mejora.md`, `docs/swarm-neuronal.md`, `docs/politicas-proveedores.md` y `docs/integracion-proveedores-conforme.md`.
+- Se deja NumPy como extra opcional (`[adapters]`) para el shim IA³; el núcleo no lo importa. Su atribución BSD-3-Clause está en `THIRD_PARTY_NOTICES.md`.
+- Pasan **239 pruebas** con el paquete instalado (`pip install --no-deps .`); `git diff --check` limpio.
+
+### Configuración local
+
+- La configuración local se abre en una ventana independiente, conserva su sesión mientras el cliente MCP está activo y permite copiar desde la propia página un enlace temporal con acceso.
+- La página explica cómo volver a abrirse y qué hacer si se accede sin una sesión autorizada; incluye diseño adaptable, foco de teclado y contraste forzado.
+- Las siete fichas de proveedores compatibles con clave API aparecen juntas, con el formulario abierto y sin filtro.
+- `open_setup` abre una ventana dedicada en Brave, Chrome, Edge o Firefox. La página separa «Abrir otra ventana» de «Copiar enlace».
+- La ventana usa una cookie local `HttpOnly` para administrar la sesión sin mostrar el token en el HTML.
+- `Abrir_Demiurge.cmd` comprueba si el código fuente instalado cambió y reinstala solo cuando hace falta.
+
+## 0.1.0-beta.20 · 4 de diciembre de 2026
+
+- Herramienta MCP `learning_evidence` para inspeccionar estrategias aprendidas, flujos de prueba, recompensas y regresiones sin duplicar el texto privado de la evidencia.
+- Instrucciones del servidor para abrir el flujo citado y revisar su evidencia antes de inferir causalidad.
+- Revisión documentada de investigación reciente y documentación oficial de OpenAI, Anthropic, Gemini, NVIDIA y AMD; límites explícitos para las funciones aún no probadas.
+- MCPB reproducible y verificado. SHA-256: `4065478fc133cd8f897aec1a7fd7a77b3873ce04dd05c28a655a72a85b508b4b`.
+
 ## 0.1.0-beta.19 · 3 de diciembre de 2026
 
 - Evidencia local asociada al SHA-256 de cada archivo y reutilización de comprobaciones cuando los bytes y criterios coinciden.
@@ -13,7 +43,6 @@
 ## 0.1.0-beta.17 · 3 de diciembre de 2026
 
 - Agente local con comprobaciones de archivos paralelas y reanudables, revisión humana pendiente y perfiles opcionales para Codex.
-# Cambios de Demiurge MCP
 
 ## 0.1.0-beta.16 · 2 de diciembre de 2026
 

@@ -19,6 +19,13 @@ MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}")
 QUOTA_DURATION = re.compile(r"(?:[0-9]+(?:\.[0-9]+)?(?:ms|h|m|s))+")
 QUOTA_PART = re.compile(r"([0-9]+(?:\.[0-9]+)?)(ms|h|m|s)")
 PROVIDER_READ_TIMEOUTS = {"NVIDIA_API_KEY": 180, "TOKENLAB_API_KEY": 180}
+# External bridges we do not control: their local service must be running first.
+LOCAL_BRIDGE_HINTS = {
+    "Muse (Muse-Chat-MCP)": (
+        "Arranca Muse-Chat-MCP con node muse-server.mjs y comprueba que "
+        "http://127.0.0.1:8787/v1/models responde."
+    ),
+}
 TOKEN_LAB_RETRY_STATUSES = {502, 503, 504}
 TOKEN_LAB_RETRY_MIN_WAIT = 2
 
@@ -63,7 +70,7 @@ def select_model(provider: Provider, model: str | None) -> str:
     if provider.key_env == "OPENROUTER_API_KEY":
         if selected != "openrouter/free" and not selected.endswith(":free"):
             raise ProviderError("Para esta guía de OpenRouter elige openrouter/free o una variante :free.")
-    if provider.key_env is None and (
+    if provider.key_env is None and provider.name == "Ollama" and (
         selected.casefold().endswith("-cloud") or "cloud" in selected.casefold().partition(":")[2]
     ):
         raise ProviderError("Elige un modelo que hayas descargado para usarlo en Ollama local.")
@@ -155,7 +162,7 @@ def provider_response(provider: Provider, model: str | None, messages: list[dict
         body["stream_options"] = {"include_usage": True}
     request = Request(provider.endpoint, data=json.dumps(body).encode(), headers=headers, method="POST")
     opener = build_opener(ProxyHandler({}), RejectRedirect())
-    timeout = PROVIDER_READ_TIMEOUTS.get(provider.key_env, 60)
+    timeout = provider.timeout or PROVIDER_READ_TIMEOUTS.get(provider.key_env, 60)
     try:
         response = opener.open(request, timeout=timeout)
     except HTTPError as exc:
@@ -181,8 +188,10 @@ def provider_response(provider: Provider, model: str | None, messages: list[dict
                 "Revisa el estado del modelo en su portal antes de repetir la consulta.",
                 504, reason="provider_timeout",
             ) from None
-        hint = "Abre Ollama y comprueba que está en ejecución." if not provider.key_env else (
-            "Comprueba tu conexión y el estado del servicio."
+        hint = LOCAL_BRIDGE_HINTS.get(provider.name) or (
+            "Abre Ollama y comprueba que está en ejecución." if not provider.key_env else (
+                "Comprueba tu conexión y el estado del servicio."
+            )
         )
         raise ProviderError(f"No se pudo completar la conexión con {provider.name}. {hint}",
                             reason="connection_error") from None

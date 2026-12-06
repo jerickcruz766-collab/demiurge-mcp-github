@@ -110,6 +110,70 @@ class Ledger:
                     event TEXT PRIMARY KEY, runner TEXT NOT NULL, evidence TEXT NOT NULL,
                     passed INTEGER NOT NULL CHECK(passed IN (0, 1)), observed_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS self_improve_artifacts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    project TEXT NOT NULL, kind TEXT NOT NULL,
+                    digest TEXT NOT NULL, parent_digest TEXT,
+                    payload TEXT NOT NULL, created REAL NOT NULL,
+                    UNIQUE(project, kind, digest)
+                );
+                CREATE INDEX IF NOT EXISTS self_improve_artifacts_kind
+                    ON self_improve_artifacts(project, kind, created);
+                CREATE TABLE IF NOT EXISTS self_improve_fixtures (
+                    id TEXT PRIMARY KEY,
+                    project TEXT NOT NULL, kind TEXT NOT NULL,
+                    digest TEXT NOT NULL, holdout INTEGER NOT NULL CHECK(holdout IN (0, 1)),
+                    payload TEXT NOT NULL, created REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS self_improve_fixtures_project
+                    ON self_improve_fixtures(project, kind);
+                CREATE TABLE IF NOT EXISTS self_improve_gate (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    project TEXT NOT NULL, kind TEXT NOT NULL,
+                    candidate_digest TEXT NOT NULL, baseline_digest TEXT NOT NULL,
+                    accepted INTEGER NOT NULL CHECK(accepted IN (0, 1)),
+                    reason TEXT NOT NULL, verdict TEXT NOT NULL, created REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS self_improve_gate_recent
+                    ON self_improve_gate(project, created);
+                CREATE TABLE IF NOT EXISTS self_improve_state (
+                    project TEXT PRIMARY KEY,
+                    generation INTEGER NOT NULL DEFAULT 0,
+                    mutations INTEGER NOT NULL DEFAULT 0,
+                    day_utc TEXT NOT NULL, updated REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS drift_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    project TEXT NOT NULL, step TEXT NOT NULL,
+                    score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 100),
+                    threshold INTEGER NOT NULL, escalated INTEGER NOT NULL CHECK(escalated IN (0, 1)),
+                    signals TEXT NOT NULL, created REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS drift_events_recent ON drift_events(project, created);
+                CREATE TABLE IF NOT EXISTS swarm_boards (
+                    id TEXT PRIMARY KEY,
+                    project TEXT NOT NULL, goal TEXT NOT NULL,
+                    state TEXT NOT NULL, digest TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS swarm_boards_project ON swarm_boards(project, updated);
+                CREATE TABLE IF NOT EXISTS swarm_neurons (
+                    board_id TEXT NOT NULL, name TEXT NOT NULL,
+                    payload TEXT NOT NULL, PRIMARY KEY(board_id, name)
+                );
+                CREATE TABLE IF NOT EXISTS swarm_messages (
+                    board_id TEXT NOT NULL, seq INTEGER NOT NULL,
+                    sender TEXT NOT NULL, recipient TEXT NOT NULL,
+                    kind TEXT NOT NULL, payload TEXT NOT NULL, created REAL NOT NULL,
+                    PRIMARY KEY(board_id, seq)
+                );
+                CREATE TABLE IF NOT EXISTS swarm_steps (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    board_id TEXT NOT NULL, turn INTEGER NOT NULL,
+                    decision TEXT NOT NULL, score REAL NOT NULL,
+                    stop_reason TEXT NOT NULL, external_requests INTEGER NOT NULL DEFAULT 0,
+                    detail TEXT NOT NULL, created REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS swarm_steps_board ON swarm_steps(board_id, id);
             """)
 
     @contextmanager
@@ -341,3 +405,188 @@ class Ledger:
                 for provider, retry, code in paused
             ],
         }
+
+    # -- Self-improvement gate, fixtures, budget and drift audit (spec 002) -----
+
+    def save_self_improve_artifact(self, project: str, kind: str, digest: str,
+                                   payload: dict, parent_digest: str | None = None) -> None:
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO self_improve_artifacts (project, kind, digest, parent_digest, payload, created)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(project, kind, digest) DO UPDATE SET
+                    parent_digest=excluded.parent_digest, payload=excluded.payload
+            """, (project, kind, digest, parent_digest, json.dumps(payload, ensure_ascii=False), time.time()))
+
+    def self_improve_artifacts(self, project: str, kind: str) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT digest, parent_digest, payload, created FROM self_improve_artifacts
+                WHERE project=? AND kind=? ORDER BY created, id
+            """, (project, kind)).fetchall()
+        return [{"digest": digest, "parent_digest": parent,
+                 "payload": json.loads(payload), "created": created}
+                for digest, parent, payload, created in rows]
+
+    def save_self_improve_fixture(self, project: str, fixture_id: str, kind: str,
+                                  digest: str, payload: dict, *, holdout: bool) -> None:
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO self_improve_fixtures (id, project, kind, digest, holdout, payload, created)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    digest=excluded.digest, holdout=excluded.holdout, payload=excluded.payload
+            """, (fixture_id, project, kind, digest, int(holdout),
+                  json.dumps(payload, ensure_ascii=False), time.time()))
+
+    def self_improve_fixtures(self, project: str, kind: str) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT id, digest, holdout, payload FROM self_improve_fixtures
+                WHERE project=? AND kind=? ORDER BY id
+            """, (project, kind)).fetchall()
+        return [{"id": fixture_id, "digest": digest, "holdout": bool(holdout),
+                 "payload": json.loads(payload)}
+                for fixture_id, digest, holdout, payload in rows]
+
+    def record_self_improve_gate(self, project: str, kind: str, candidate_digest: str,
+                                 baseline_digest: str, accepted: bool, reason: str,
+                                 verdict: dict) -> None:
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO self_improve_gate
+                    (project, kind, candidate_digest, baseline_digest, accepted, reason, verdict, created)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (project, kind, candidate_digest, baseline_digest, int(accepted),
+                  reason, json.dumps(verdict, ensure_ascii=False), time.time()))
+
+    def self_improve_budget(self, project: str, *, mutations_per_generation: int = 8,
+                            generations_per_day: int = 3) -> dict:
+        day = datetime.now(timezone.utc).date().isoformat()
+        with self.connect() as db:
+            row = db.execute("""
+                SELECT generation, mutations, day_utc FROM self_improve_state WHERE project=?
+            """, (project,)).fetchone()
+        if row is None or row[2] != day:
+            generation, mutations = 0, 0
+        else:
+            generation, mutations = row[0], row[1]
+        return {
+            "project": project, "day_utc": day, "generation": generation, "mutations": mutations,
+            "mutations_per_generation": mutations_per_generation,
+            "generations_per_day": generations_per_day,
+            "can_mutate": mutations < mutations_per_generation and generation < generations_per_day,
+        }
+
+    def spend_self_improve_mutation(self, project: str, *, mutations_per_generation: int = 8,
+                                    generations_per_day: int = 3) -> dict:
+        budget = self.self_improve_budget(project, mutations_per_generation=mutations_per_generation,
+                                          generations_per_day=generations_per_day)
+        if not budget["can_mutate"]:
+            return budget
+        generation, mutations = budget["generation"], budget["mutations"] + 1
+        if mutations >= mutations_per_generation:
+            generation, mutations = generation + 1, 0
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO self_improve_state (project, generation, mutations, day_utc, updated)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(project) DO UPDATE SET
+                    generation=excluded.generation, mutations=excluded.mutations,
+                    day_utc=excluded.day_utc, updated=excluded.updated
+            """, (project, generation, mutations, budget["day_utc"], time.time()))
+        return {**budget, "generation": generation, "mutations": mutations, "can_mutate": True}
+
+    def record_drift(self, project: str, step: str, score: int, threshold: int,
+                     escalated: bool, signals: dict) -> None:
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO drift_events (project, step, score, threshold, escalated, signals, created)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (project, step, score, threshold, int(escalated),
+                  json.dumps(signals, ensure_ascii=False), time.time()))
+
+    def drift_events(self, project: str, limit: int = 50) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT step, score, threshold, escalated, signals, created FROM drift_events
+                WHERE project=? ORDER BY created DESC, id DESC LIMIT ?
+            """, (project, limit)).fetchall()
+        return [{"step": step, "score": score, "threshold": threshold, "escalated": bool(escalated),
+                 "signals": json.loads(signals), "created": created}
+                for step, score, threshold, escalated, signals, created in rows]
+
+    # -- Swarm neuronal (spec 003) --------------------------------------------
+
+    def save_swarm_board(self, project: str, board_id: str, goal: str, state: dict) -> None:
+        """Persist the whole board state and its neurons in one transaction."""
+        now = time.time()
+        payload = json.dumps(state, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("""
+                INSERT INTO swarm_boards (id, project, goal, state, digest, created, updated)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    goal=excluded.goal, state=excluded.state, digest=excluded.digest,
+                    updated=excluded.updated
+            """, (board_id, project, goal, payload, _swarm_digest(state), now, now))
+            db.execute("DELETE FROM swarm_neurons WHERE board_id=?", (board_id,))
+            for name, neuron in sorted(state.get("neurons", {}).items()):
+                db.execute("INSERT INTO swarm_neurons (board_id, name, payload) VALUES (?, ?, ?)",
+                           (board_id, name, json.dumps(neuron, ensure_ascii=False, sort_keys=True)))
+            for message in state.get("messages", []):
+                db.execute("""
+                    INSERT INTO swarm_messages (board_id, seq, sender, recipient, kind, payload, created)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(board_id, seq) DO UPDATE SET
+                        sender=excluded.sender, recipient=excluded.recipient,
+                        kind=excluded.kind, payload=excluded.payload
+                """, (board_id, message["seq"], message["sender"], message["recipient"],
+                      message["kind"], json.dumps(message.get("payload", {}), ensure_ascii=False), now))
+
+    def load_swarm_board(self, board_id: str) -> dict | None:
+        with self.connect() as db:
+            row = db.execute("SELECT state, digest FROM swarm_boards WHERE id=?", (board_id,)).fetchone()
+            if row is None:
+                return None
+            state = json.loads(row[0])
+            if _swarm_digest(state) != row[1]:
+                raise ValueError("El estado del tablero no coincide con su digest.")
+            return state
+
+    def swarm_boards(self, project: str) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT id, goal, digest, updated FROM swarm_boards
+                WHERE project=? ORDER BY updated DESC
+            """, (project,)).fetchall()
+        return [{"id": board_id, "goal": goal, "digest": digest, "updated": updated}
+                for board_id, goal, digest, updated in rows]
+
+    def record_swarm_step(self, board_id: str, turn: int, decision: str, score: float,
+                          stop_reason: str, external_requests: int, detail: dict) -> None:
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO swarm_steps
+                    (board_id, turn, decision, score, stop_reason, external_requests, detail, created)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (board_id, turn, decision, float(score), stop_reason, int(external_requests),
+                  json.dumps(detail, ensure_ascii=False, sort_keys=True), time.time()))
+
+    def swarm_steps(self, board_id: str, limit: int = 50) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT turn, decision, score, stop_reason, external_requests, detail, created
+                FROM swarm_steps WHERE board_id=? ORDER BY id DESC LIMIT ?
+            """, (board_id, limit)).fetchall()
+        return [{"turn": turn, "decision": decision, "score": score, "stop_reason": stop_reason,
+                 "external_requests": external_requests, "detail": json.loads(detail), "created": created}
+                for turn, decision, score, stop_reason, external_requests, detail, created in rows]
+
+
+def _swarm_digest(state: dict) -> str:
+    """Board digest shared with ``swarm.Board.digest`` without importing it at module load."""
+    import hashlib
+    body = json.dumps(state, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()

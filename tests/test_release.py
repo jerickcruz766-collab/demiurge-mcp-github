@@ -23,11 +23,12 @@ from demiurge.evaluation import compare_manifest
 from demiurge.integration import CLIENTS, client_config, pack_mcpb, prepare_work_plugin
 from demiurge.ledger import Ledger, Profile
 from demiurge.media import authorize_image, inspect_image
-from demiurge.proxy import Server, SetupWindow, run_auto
+from demiurge.proxy import (Server, SetupWindow, browser_window_command, read_setup_port, run_auto,
+                            save_setup_port)
 from demiurge.client import ProviderError, Reply, ask, groq_reset_when_empty
 from demiurge.rehearsal import simulate_route
 from demiurge.router import cross_review, request_with_retries, retry_token_lab
-from demiurge.web_ui import SIGNUP_PROVIDERS, render_page
+from demiurge.web_ui import KEY_PROVIDERS, SIGNUP_PROVIDERS, render_key_setup, render_page
 from demiurge.wire import parse_request
 
 LOCAL_KEY = "fixture-token-demiurge-abcdefghijklmnopqrstuvwxyz"
@@ -173,7 +174,7 @@ class ProxyTests(unittest.TestCase):
     def test_setup_window_reuses_a_local_form_and_limits_the_session_to_setup(self):
         window = SetupWindow(self.ledger)
         self.addCleanup(window.close)
-        with patch("demiurge.proxy.webbrowser.open", return_value=True) as browser:
+        with patch("demiurge.proxy.open_setup_window", return_value=True) as browser:
             self.assertTrue(window.open())
             self.assertTrue(window.open())
             address = browser.call_args.args[0]
@@ -186,11 +187,24 @@ class ProxyTests(unittest.TestCase):
             response = connection.getresponse()
             body = response.read().decode()
             self.assertEqual(response.status, 200)
-            self.assertIn('id="setup-provider"', body)
-            self.assertIn("Practicar sin clave", body)
-            self.assertIn('type="password"', body)
+            self.assertNotIn('id="setup-provider"', body)
+            self.assertIn('id="setup-cards" class="providers"', body)
+            self.assertIn("Todas las opciones están visibles", body)
+            self.assertIn('id="copy-session-link"', body)
+            self.assertIn('id="open-session-window"', body)
+            self.assertIn("«Copiar enlace» solo copia", body)
+            self.assertIn('id="local-connection"', body)
+            self.assertEqual(body.count('type="password"'), len(KEY_PROVIDERS))
+            for provider in KEY_PROVIDERS:
+                self.assertIn(f'id="proveedor-{provider}"', body)
+                self.assertIn(f'id="api-key-{provider}"', body)
+            self.assertIn('class="activate" open', body)
             self.assertNotIn(token, body)
             self.assertNotIn('id="chat"', body)
+            cookie = response.getheader("Set-Cookie")
+            self.assertIn("HttpOnly", cookie)
+            self.assertIn("SameSite=Strict", cookie)
+            cookie_value = cookie.split(";", 1)[0]
 
             connection.request("GET", "/setup/status")
             response = connection.getresponse()
@@ -203,6 +217,34 @@ class ProxyTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertNotIn(token, response.read().decode())
 
+            connection.request("GET", "/setup/status", headers={"Cookie": cookie_value})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            response.read()
+
+            connection.request("GET", "/setup/session-link", headers={"Cookie": cookie_value})
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            session_link = json.loads(response.read())["url"]
+            self.assertEqual(parse_qs(urlsplit(session_link).fragment)["access"][0], token)
+
+            with patch("demiurge.proxy.open_setup_window", return_value=True) as open_window:
+                connection.request("GET", "/setup/open-window", headers={"Cookie": cookie_value})
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertEqual(json.loads(response.read()), {"opened": True})
+                self.assertIn(token, open_window.call_args.args[0])
+
+            connection.request("GET", "/setup/heartbeat")
+            response = connection.getresponse()
+            self.assertEqual(response.status, 401)
+            response.read()
+
+            connection.request("GET", "/setup/heartbeat", headers=trusted)
+            response = connection.getresponse()
+            self.assertEqual(response.status, 200)
+            self.assertEqual(json.loads(response.read()), {"active": True})
+
             connection.request("GET", "/setup/rehearsal?exercise=announced", headers=trusted)
             response = connection.getresponse()
             self.assertEqual(response.status, 200)
@@ -213,6 +255,56 @@ class ProxyTests(unittest.TestCase):
             response = connection.getresponse()
             self.assertEqual(response.status, 404)
             response.read()
+
+    def test_browser_launch_uses_an_explicit_new_window_switch(self):
+        brave = browser_window_command(
+            "BraveHTML", '"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe" --single-argument %1',
+            "http://127.0.0.1:1234/#access=fixture",
+        )
+        self.assertEqual(brave[1], "--new-window")
+        self.assertEqual(brave[-1], "http://127.0.0.1:1234/#access=fixture")
+        firefox = browser_window_command("FirefoxURL", '"C:\\Firefox\\firefox.exe" -osint -url "%1"', "http://127.0.0.1/")
+        self.assertEqual(firefox[1], "-new-window")
+        self.assertIsNone(browser_window_command("UnknownURL", '"C:\\unknown.exe" %1', "http://127.0.0.1/"))
+
+    def test_setup_window_keeps_a_shareable_address_for_mcp_lifetime(self):
+        window = SetupWindow(self.ledger)
+        self.addCleanup(window.close)
+        with patch("demiurge.proxy.open_setup_window", return_value=True) as browser:
+            self.assertTrue(window.open())
+            first_server = window.server
+            address = browser.call_args.args[0]
+            url = urlsplit(address)
+            token = parse_qs(url.fragment)["access"][0]
+            time.sleep(0.45)
+            self.assertIs(window.server, first_server)
+            self.assertTrue(window.open())
+            self.assertIs(window.server, first_server)
+            self.assertEqual(browser.call_args.args[0], address)
+            with closing(http.client.HTTPConnection(url.hostname, url.port, timeout=3)) as connection:
+                connection.request("GET", "/setup/heartbeat", headers={"Authorization": "Bearer " + token})
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                response.read()
+
+    def test_setup_window_reuses_the_saved_port_between_instances(self):
+        directory = self.ledger.path.parent
+        save_setup_port(18765, directory)
+        window = SetupWindow(self.ledger)
+        with patch("demiurge.proxy.open_setup_window", return_value=True) as browser:
+            self.assertTrue(window.open())
+            address = browser.call_args.args[0]
+            self.assertEqual(urlsplit(address).port, 18765)
+            self.assertEqual(read_setup_port(directory), 18765)
+            # After closing, a new instance reuses the same saved port.
+            window.close()
+            window2 = SetupWindow(self.ledger)
+            self.addCleanup(window2.close)
+            with patch("demiurge.proxy.open_setup_window", return_value=True) as browser2:
+                self.assertTrue(window2.open())
+                self.assertEqual(urlsplit(browser2.call_args.args[0]).port, 18765)
+                self.assertEqual(browser2.call_args.args[0].rsplit("/", 1)[0],
+                                 address.rsplit("/", 1)[0])
 
     def test_amd_backup_can_be_disabled_or_enabled_without_another_key_or_query(self):
         self.ledger.save_profile(Profile("amd", "fixture-model", True))

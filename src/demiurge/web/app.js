@@ -6,9 +6,8 @@ const model = byId("model");
 const send = byId("send");
 const status = byId("status") ?? byId("setup-status");
 const practice = byId("practice");
-const setupProvider = byId("setup-provider");
 const setupCards = byId("setup-cards");
-const setupControls = [byId("show-config"), byId("run-exercise"), setupProvider].filter(Boolean);
+const setupControls = [byId("show-config"), byId("run-exercise")].filter(Boolean);
 const forms = [...document.querySelectorAll(".provider-form")];
 const pendingForms = new Set();
 const names = Object.fromEntries(forms.map((form) => [
@@ -19,12 +18,14 @@ let authorization = "";
 let historyMessages = [];
 
 async function api(path, body) {
-  const headers = { Authorization: "Bearer " + authorization };
+  const headers = {};
+  if (authorization) headers.Authorization = "Bearer " + authorization;
   const options = body === undefined ? { headers } : {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   };
+  options.credentials = "same-origin";
   const response = await fetch(path, options);
   const data = await response.json();
   const route = JSON.parse(response.headers.get("X-Demiurge-Route") || "[]");
@@ -116,18 +117,6 @@ function renderModelProfile(form, profile) {
   }
 }
 
-function selectProvider() {
-  const selected = setupProvider.value;
-  setupCards.hidden = !selected;
-  for (const form of forms) {
-    const visible = form.dataset.provider === selected;
-    form.closest("article").hidden = !visible;
-    if (visible) form.closest(".activate").open = true;
-  }
-}
-
-setupProvider?.addEventListener("change", selectProvider);
-
 function bindKeyHint(form, input) {
   const notice = form.querySelector(".key-hint");
   const move = form.querySelector("[data-move-key]");
@@ -159,10 +148,6 @@ function bindKeyHint(form, input) {
     targetInput.value = input.value.trim();
     input.value = "";
     updateHint();
-    if (setupProvider) {
-      setupProvider.value = target.dataset.provider;
-      selectProvider();
-    }
     target.closest("details").open = true;
     targetInput.dispatchEvent(new Event("input"));
     targetInput.focus();
@@ -217,26 +202,21 @@ async function refresh() {
       updateProvider(form, "", "");
     }
   }
-  if (setupProvider) {
-    for (const option of setupProvider.options) {
-      if (option.value) {
-        const active = setup.profiles.some((entry) => entry.provider === option.value);
-        option.textContent = names[option.value] + (active ? " · Conectado" : option.value === "nvidia" ? " · Recomendado" : "");
-      }
-    }
+  if (setupCards) {
     const available = setup.profiles.filter((entry) => names[entry.provider]);
-    if (!setupProvider.value && available.length <= 1) {
-      setupProvider.value = available[0]?.provider ?? "nvidia";
-      selectProvider();
-    }
-    status.textContent = available.length ? "Puedes volver a Claude o administrar tus conexiones aquí."
-      : "Ya puedes practicar o conectar tu primer proveedor.";
+    status.textContent = available.length
+      ? "Tus conexiones están marcadas en sus fichas. Puedes añadir otra clave en cualquier proveedor."
+      : "Elige una ficha y pega tu clave para conectar tu primer proveedor.";
   }
 }
 
 function lockDashboard() {
   for (const control of [send, model, ...setupControls].filter(Boolean)) control.disabled = true;
   for (const form of forms) form.querySelector('button[type="submit"]').disabled = true;
+  const copyLink = byId("copy-session-link");
+  if (copyLink) copyLink.hidden = true;
+  const openWindow = byId("open-session-window");
+  if (openWindow) openWindow.hidden = true;
 }
 
 async function startDashboard(token) {
@@ -247,13 +227,19 @@ async function startDashboard(token) {
     if (local) local.hidden = true;
     for (const control of setupControls) control.disabled = false;
     sessionStorage.setItem("demiurge-local-access", token);
+    const copyLink = byId("copy-session-link");
+    if (copyLink) copyLink.hidden = false;
+    const openWindow = byId("open-session-window");
+    if (openWindow) openWindow.hidden = false;
     return true;
   } catch (error) {
     authorization = "";
     sessionStorage.removeItem("demiurge-local-access");
     lockDashboard();
-    status.textContent = setupProvider && (!error.status || error.status === 401)
-      ? "Esta ventana perdió la conexión. Vuelve a Claude y pide «Abre la configuración de Demiurge»."
+    const local = byId("local-connection");
+    if (local) local.hidden = false;
+    status.textContent = error.status === 401
+      ? "La sesión local no respondió. Vuelve al chat y pide «Abre la configuración de Demiurge» otra vez."
       : error.message;
     return false;
   }
@@ -413,8 +399,46 @@ const access = new URLSearchParams(location.hash.slice(1)).get("access");
 if (access) {
   history.replaceState(null, "", location.pathname);
 }
-const browserToken = access || sessionStorage.getItem("demiurge-local-access");
-if (browserToken) startDashboard(browserToken);
+const browserToken = access || sessionStorage.getItem("demiurge-local-access") || "";
+if (setupCards) {
+  // The local server sets an HttpOnly session cookie on the first load, so a
+  // fixed URL reopened on its own still authenticates and shows the key forms.
+  startDashboard(browserToken);
+} else if (browserToken) {
+  startDashboard(browserToken);
+}
+
+byId("copy-session-link")?.addEventListener("click", async () => {
+  const field = byId("setup-session-link");
+  const message = byId("copy-session-status");
+  try {
+    const link = authorization
+      ? `${location.origin}${location.pathname}#access=${encodeURIComponent(authorization)}`
+      : (await api("/setup/session-link")).data.url;
+    field.value = link;
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
+    await navigator.clipboard.writeText(link);
+    field.hidden = true;
+    message.textContent = "Enlace copiado. Funciona mientras esta sesión local siga activa.";
+  } catch {
+    field.hidden = false;
+    field.focus();
+    field.select();
+    message.textContent = "Enlace seleccionado. Pulsa Ctrl+C para copiarlo; deja Demiurge abierto para usarlo.";
+  }
+});
+
+byId("open-session-window")?.addEventListener("click", async () => {
+  const message = byId("copy-session-status");
+  try {
+    const opened = (await api("/setup/open-window")).data.opened;
+    message.textContent = opened
+      ? "Se abrió Demiurge en una ventana nueva. Esta ventana también seguirá disponible."
+      : "No se pudo abrir el navegador. Usa «Copiar enlace» y ábrelo en una ventana nueva.";
+  } catch (error) {
+    message.textContent = error.message;
+  }
+});
 
 byId("run-exercise")?.addEventListener("click", async () => {
   const button = byId("run-exercise");

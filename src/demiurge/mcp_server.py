@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import socket
+import time
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from importlib.resources import files
@@ -16,13 +17,18 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from .agent import run_project_checks
+from .acceptance import accept
 from .catalog import PROVIDERS, guide
 from .client import ProviderError
 from .continuation import continue_capsule, export_plan
 from .cognition import Experience, capture, recall
 from .development import Audience, Checkpoint, FailedAttempt, TaskType, plan_task, work_checkpoint, work_name
 from .discovery import CheckCase, measured_sample, run_discovery, signal_names
-from .learning import Hypothesis, MemoryOperation, manage_memory, propose_hypothesis, recommendation
+from .drift import DriftScore, maybe_escalate, score as measure_drift
+from .fixtures import FixtureCase, evaluate_candidate, load_fixtures, register_fixture
+from .swarm import Board, board_id
+from .learning import (Hypothesis, MemoryOperation, learning_trace, manage_memory, propose_hypothesis,
+                       recommendation)
 from .ledger import Ledger
 from .media import inspect_image
 from .rehearsal import simulate_route, PRACTICE_PROFILES
@@ -89,6 +95,7 @@ def create_server(ledger: Ledger, open_setup_window: Callable[[], bool] | None =
             "Para explorar una idea nueva, consulta research_method y formula una hipótesis que pueda fallar, "
             "con una prueba independiente. Usa discover_checks si tienes medidas de diagnósticos comparables. "
             "Si el usuario quiere recuperar experiencias o relacionar señales, usa brain_memory. "
+            "Si pregunta por qué se recomendó una estrategia, consulta learning_evidence y luego el flujo citado. "
             "Registra únicamente señales previas y resultados observados. Distingue predicciones de sucesos medidos. "
             "Si Demiurge está vinculado a una carpeta, la memoria y los resultados usan ese proyecto automáticamente. "
             "No emprendas una revisión del proyecto para alimentar la memoria. Aprovecha resultados del trabajo actual. "
@@ -120,8 +127,12 @@ def create_server(ledger: Ledger, open_setup_window: Callable[[], bool] | None =
                     "Demiurge no consiguió abrir el navegador. Comprueba que puedes abrir tu navegador "
                     "predeterminado y vuelve a pedir «Abre la configuración de Demiurge».", 503,
                 )
-            return ("Se abrió la ventana local de Demiurge. Puedes practicar sin clave o conectar una API. "
-                    "Cuando se confirme la conexión, vuelve a este chat.")
+            return (
+                "Se abrió la ventana local de Demiurge. Puedes practicar sin clave o conectar una API. "
+                "La ventana queda disponible mientras este cliente MCP siga activo. En el formulario puedes copiar un enlace temporal para esta sesión. "
+                "Si la cerraste, vuelve a pedir «Abre la configuración de Demiurge» para abrirla otra vez. "
+                "Cuando se confirme la conexión, vuelve a este chat."
+            )
 
     register_guides(server)
 
@@ -207,6 +218,16 @@ def create_server(ledger: Ledger, open_setup_window: Callable[[], bool] | None =
         with memory.connect() as db:
             return manage_memory(db, project, operation, context)
 
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    def learning_evidence(project: str | None = None, context: str = "general",
+                          strategy: str | None = None, limit: int = 20) -> dict[str, object]:
+        """Explica qué flujos locales sustentan una estrategia aprendida, sin duplicar el texto de evidencia.
+        Revisa esos flujos con development_workflow antes de tratar una correlación como hecho causal.
+        """
+        project, context = project_name(project), context_name(context)
+        with memory.connect() as db:
+            return learning_trace(db, project, context, strategy, limit)
+
     @server.tool(annotations=ToolAnnotations(destructiveHint=False, idempotentHint=True, openWorldHint=False))
     def research_method(project: str | None = None, context: str = "general",
                         hypothesis: Hypothesis | None = None) -> dict[str, object]:
@@ -280,6 +301,145 @@ def create_server(ledger: Ledger, open_setup_window: Callable[[], bool] | None =
         }
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    def acceptance_check(
+        candidate: dict[str, list[float]], baseline: dict[str, list[float]],
+        anchor: dict[str, float] | None = None, tolerances: dict[str, float] | None = None,
+        min_cases: int = 3, project: str | None = None,
+    ) -> dict[str, object]:
+        """Evalúa un candidato contra la base con el gate determinista TAME (permutación emparejada).
+        Acepta solo si cada categoría conserva su nivel dentro de tolerancia y la media no cae.
+        No usa LLM-juez y no gasta cuota. Registra el veredicto en el proyecto para auditoría.
+        """
+        verdict = accept(candidate, baseline, anchor, tolerances, min_cases=min_cases)
+        ledger.record_self_improve_gate(
+            project_name(project), "acceptance_check", "", "",
+            verdict.accepted, verdict.reason, verdict.as_dict(),
+        )
+        return verdict.as_dict()
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    def drift_score(
+        signals: dict[str, object] | None = None, threshold: int = 55, project: str | None = None,
+    ) -> dict[str, object]:
+        """Puntúa 0-100 el desvío de un paso a partir de señales ya medidas (learning, discovery,
+        cognition, workflow). No llama a ningún proveedor ni gasta cuota. Es la versión explícita
+        y auditable del supervisor de desvío.
+        """
+        result = measure_drift(signals, threshold)
+        with memory.connect() as db:
+            db.execute("""
+                INSERT INTO drift_events (project, step, score, threshold, escalated, signals, created)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (project_name(project), "drift_score", result.value, result.threshold, 0,
+                  json.dumps(result.as_dict(), ensure_ascii=False), time.time()))
+        return result.as_dict()
+
+    @server.tool(annotations=ToolAnnotations(destructiveHint=False, openWorldHint=True))
+    async def drift_escalate(
+        signals: dict[str, object] | None = None, threshold: int = 55, provider: str = "",
+        prompt: str = "", step_summary: str = "", authorized_goal: str = "",
+        project: str | None = None,
+    ) -> dict[str, object]:
+        """Si el desvío supera el umbral y DEMIURGE_DRIFT_ON=1, escala una consulta acotada a un
+        proveedor habilitado, con reserva previa de cuota. Sin desvío, sin opt-in o sin cuota no
+        llama a nadie. Requiere autorización explícita del objetivo.
+        """
+        def adapter(question: str, *, max_tokens: int = 512) -> list[dict]:
+            return asyncio.run(consult(ledger, question, 1, provider))
+
+        return await asyncio.to_thread(
+            maybe_escalate, signals, ledger=ledger, provider=provider, prompt=prompt,
+            step_summary=step_summary, authorized_goal=authorized_goal, threshold=threshold,
+            consult=adapter,
+        )
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    def drift_report(project: str | None = None, limit: int = 20) -> dict[str, object]:
+        """Resume los desvíos y escaladas recientes medidos en el proyecto, sin contenido de consultas."""
+        if not 1 <= limit <= 200:
+            raise ValueError("El informe admite entre 1 y 200 eventos.")
+        events = ledger.drift_events(project_name(project), limit)
+        return {"project": project_name(project), "events": events, "count": len(events)}
+
+    @server.tool(annotations=ToolAnnotations(destructiveHint=False, openWorldHint=False))
+    def swarm_create(goal: str, workers: list[str], budget_turns: int = 8,
+                     project: str | None = None) -> dict[str, object]:
+        """Crea un tablero neuronal local con coordinador, verificador, monitor y los workers nombrados.
+        Cada neurona nace con activación 0 y su peso por rol. No usa claves ni red.
+        """
+        board = Board(goal, tuple(workers), budget_turns=budget_turns)
+        name = board_id(board.goal, board.workers)
+        ledger.save_swarm_board(project_name(project), name, board.goal, board.as_dict())
+        return {"swarm_id": name, "status": board.status, "external_requests": 0,
+                "neurons": sorted(board.neurons)}
+
+    @server.tool(annotations=ToolAnnotations(destructiveHint=False, openWorldHint=False))
+    def swarm_post(swarm_id: str, sender: str, recipient: str, kind: str,
+                   payload: dict | None = None, project: str | None = None) -> dict[str, object]:
+        """Publica un mensaje (brief/result) en el tablero. El estímulo sube la activación del
+        destinatario de forma determinista. Un tablero detenido rechaza mensajes nuevos.
+        """
+        project = project_name(project)
+        state = ledger.load_swarm_board(swarm_id)
+        if state is None:
+            raise ValueError("El tablero no existe.")
+        board = Board.from_dict(state)
+        message = board.post(sender, recipient, kind, payload or {})
+        ledger.save_swarm_board(project, swarm_id, board.goal, board.as_dict())
+        return {"swarm_id": swarm_id, "seq": message["seq"],
+                "activation": board.neurons[recipient].activation, "external_requests": 0}
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    def swarm_status(swarm_id: str, project: str | None = None) -> dict[str, object]:
+        """Muestra el estado del tablero (neuronas, turnos, motivo de parada y último score) sin escribir."""
+        project = project_name(project)
+        state = ledger.load_swarm_board(swarm_id)
+        if state is None:
+            raise ValueError("El tablero no existe.")
+        board = Board.from_dict(state)
+        return {"swarm_id": swarm_id, "goal": board.goal, "status": board.status,
+                "stop_reason": board.stop_reason, "turns": board.turns,
+                "last_score": board.last_score, "gate_verdict": board.gate_verdict,
+                "neurons": {name: neuron.as_dict() for name, neuron in sorted(board.neurons.items())},
+                "steps": ledger.swarm_steps(swarm_id, 10), "external_requests": 0}
+
+    @server.tool(annotations=ToolAnnotations(destructiveHint=False, openWorldHint=True))
+    async def swarm_step(swarm_id: str, project: str | None = None,
+                         authorized_goal: str = "", provider: str = "",
+                         prompt: str = "") -> dict[str, object]:
+        """Avanza un turno determinista: puntúa, reparte (máx. 3) o para con motivo explícito.
+        La escalada a un proveedor es opt-in (DEMIURGE_SWARM_ON=1), exige authorized_goal igual
+        al objetivo y consume cuota reservada antes de llamar. Sin eso, no llama a nadie.
+        """
+        project = project_name(project)
+        state = ledger.load_swarm_board(swarm_id)
+        if state is None:
+            raise ValueError("El tablero no existe.")
+        board = Board.from_dict(state)
+        result = board.step()
+        escalation: dict | None = None
+        if authorized_goal or prompt:
+            def consult_adapter(question: str, *, max_tokens: int = 512, provider: str = "") -> str:
+                # router.consult reserva cuota y respeta el tope de 512 tokens de salida.
+                replies = asyncio.run(consult(ledger, question, 1, provider))
+                return replies[0].get("text", "") if replies else ""
+
+            escalation = await asyncio.to_thread(
+                board.escalate, authorized_goal=authorized_goal, prompt=prompt,
+                consult=consult_adapter, provider=provider or "nvidia",
+            )
+        ledger.save_swarm_board(project, swarm_id, board.goal, board.as_dict())
+        ledger.record_swarm_step(swarm_id, result["turn"], result["decision"], result["score"],
+                                 result["stop_reason"],
+                                 int(escalation.get("external_requests", 0)) if escalation else 0,
+                                 {"dispatched": result["dispatched"], "escalation": escalation})
+        response = {"swarm_id": swarm_id, "status": board.status, "external_requests": 0, **result}
+        if escalation is not None:
+            response["escalation"] = escalation
+            response["external_requests"] = int(escalation.get("external_requests", 0))
+        return response
+
+    @server.tool(annotations=ToolAnnotations(destructiveHint=False, openWorldHint=False))
     def confirm_delegation(
         name: str, revision: int, task_id: int, requirement_id: int, evidence: str | None = None
     ) -> dict[str, object]:

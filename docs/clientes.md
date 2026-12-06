@@ -54,13 +54,17 @@ El acceso a claves, la delegación real y la continuidad de tareas desde la web 
 ## Claude Desktop con Claude Free
 
 1. Abre **Configuración → Aplicación de escritorio → Extensiones → Configuración avanzada**.
-2. Elige **Instalar extensión** y selecciona `demiurge-0.1.0-beta.19.mcpb`. Claude Desktop prepara el entorno de la extensión. Usa **Carpeta del proyecto** para vincular la memoria y ejecutar comprobaciones locales de un plan. [Memoria por proyecto](memoria-por-proyecto.md) · [Agente local](agente-local.md)
+2. Elige **Instalar extensión** y selecciona `demiurge-0.1.0-beta.20.mcpb`. Claude Desktop prepara el entorno de la extensión. Usa **Carpeta del proyecto** para vincular la memoria y ejecutar comprobaciones locales de un plan. [Memoria por proyecto](memoria-por-proyecto.md) · [Agente local](agente-local.md)
 3. Abre un chat normal y comprueba que aparece **Demiurge** en **+ → Conectores**.
 4. Escribe «Practiquemos con Demiurge sin clave. Simula que un proveedor avisa que agotó su cuota». El ensayo debe indicar cero solicitudes reales.
 
-Para conectar APIs, escribe «Abre la configuración de Demiurge». La herramienta `open_setup` abre un formulario local en tu navegador. Elige el proveedor y pulsa **Conectar y probar** tras pegar la clave. Vuelve al chat cuando veas **Conectado**. Tus claves guardadas aparecen como conexiones activas y se reutilizan en el mismo equipo.
+Para conectar APIs, escribe «Abre la configuración de Demiurge». La herramienta `open_setup` abre una ventana independiente del navegador, con el nombre **Demiurge · Configuración local**. Elige el proveedor y pulsa **Conectar y probar** tras pegar la clave. Vuelve al chat cuando veas **Conectado**. Tus claves guardadas aparecen como conexiones activas y se reutilizan en el mismo equipo.
 
-El formulario elige su puerto automáticamente. Si pierdes la conexión o cerraste el navegador, vuelve a escribir «Abre la configuración de Demiurge» en Claude. Si ya tienes AMD conectado, puedes cambiar entre uso directo y respaldo con **Guardar preferencia de respaldo** sin pegar la clave otra vez.
+Desde una terminal puedes usar el acceso fijo: `demiurge open-ui` (o `demiurge open-ui --port 8787`) abre el formulario en una **dirección estable y guardada** que se reutiliza en las siguientes veces. La dirección queda escrita en la consola. Si ya había una ventana de este equipo, se abre la misma URL en lugar de un puerto nuevo; así es fácil volver a ella desde el historial o un favorito.
+
+El cliente MCP de escritorio inicia y detiene automáticamente su proceso local al abrir o cerrar el cliente. El formulario permanece disponible mientras esa conexión MCP siga activa. Si cierras la ventana, vuelve a pedir «Abre la configuración de Demiurge» para abrirla de nuevo. El botón **Copiar enlace de esta sesión** crea una dirección válida durante esta conexión; no la uses después de cerrar el cliente. Si ya tienes AMD conectado, puedes cambiar entre uso directo y respaldo con **Guardar preferencia de respaldo** sin pegar la clave otra vez.
+
+Para el recorrido independiente del cliente, ejecuta `Abrir_Demiurge.cmd`: instala o reutiliza el entorno local y abre el panel. Al volver a ejecutarlo tras actualizar el repositorio, comprueba los archivos instalados y solo reinstala si cambió el código, la versión o faltan dependencias. Ese panel se detiene tras 20 minutos sin actividad. La conexión de proveedor se guarda en el almacén local del equipo.
 
 ### Modelos de NVIDIA y AMD
 

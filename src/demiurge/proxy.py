@@ -6,12 +6,16 @@ import json
 import os
 import secrets
 import sqlite3
+import subprocess
+import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from itertools import chain
-from threading import Lock, Thread
+from pathlib import Path
+from threading import Event, Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 
 from .catalog import MODEL_MENU_PROVIDERS, PROVIDERS, model_reasoning_options
@@ -27,6 +31,29 @@ from .wire import PATHS, Encoder, Request, parse_request
 KEY_ENV = "DEMIURGE_PROXY_KEY"
 MAX_BODY = 256 * 1024
 ALIASES = ("demiurge/auto", "demiurge/code", "demiurge/reasoning")
+LOCAL_UI_IDLE_TIMEOUT = 20 * 60
+SETUP_PORT_FILE = "setup-port.txt"
+
+
+def setup_port_path(directory: Path | None = None) -> Path:
+    """Location of the stored local setup port, shared by the MCP and the CLI."""
+    return (directory or Ledger.default_directory()) / SETUP_PORT_FILE
+
+
+def read_setup_port(directory: Path | None = None) -> int | None:
+    path = setup_port_path(directory)
+    try:
+        raw = path.read_text(encoding="ascii").strip()
+        port = int(raw)
+    except (OSError, ValueError):
+        return None
+    return port if 1 <= port <= 65535 else None
+
+
+def save_setup_port(port: int, directory: Path | None = None) -> None:
+    path = setup_port_path(directory)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(str(port), encoding="ascii")
 
 
 def local_key() -> str:
@@ -115,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def headers_for(self, status: int, content_type: str, length: int | None = None,
                     retry_after: str | None = None, provider: str | None = None,
-                    route: list[dict] | None = None) -> None:
+                    route: list[dict] | None = None, cookie: str | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Connection", "close")
@@ -132,6 +159,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("X-Demiurge-Provider", provider)
         if route:
             self.send_header("X-Demiurge-Route", json.dumps(route, separators=(",", ":")))
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.close_connection = True
 
@@ -160,10 +189,19 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if host not in allowed or (origin is not None and origin != f"http://{host}"):
             raise ProviderError("Utiliza la dirección local que muestra Demiurge.", 403)
+        self.server.touch_activity()
 
     def authenticate(self) -> None:
         bearer = self.headers.get("Authorization", "")
         supplied = bearer[7:] if bearer.startswith("Bearer ") else self.headers.get("x-api-key", "")
+        if not supplied and self.server.setup_only:
+            cookies = SimpleCookie()
+            try:
+                cookies.load(self.headers.get("Cookie", ""))
+            except CookieError:
+                pass
+            session = cookies.get("demiurge_session")
+            supplied = session.value if session else ""
         if not hmac.compare_digest(supplied.encode("utf-8"), self.server.key):
             raise ProviderError("Proporciona la clave local DEMIURGE_PROXY_KEY.", 401)
 
@@ -188,7 +226,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/":
                 page = render_key_setup() if self.server.setup_only else render_page(practice=True)
                 data = page.encode("utf-8")
-                self.headers_for(200, "text/html; charset=utf-8", len(data))
+                cookie = (f"demiurge_session={self.server.key.decode('ascii')}; Path=/; HttpOnly; SameSite=Strict"
+                          if self.server.setup_only else None)
+                self.headers_for(200, "text/html; charset=utf-8", len(data), cookie=cookie)
                 self.wfile.write(data)
                 return
             if path == "/portable":
@@ -209,8 +249,25 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(data)
                 return
             self.authenticate()
-            if self.server.setup_only and path not in {"/setup/status", "/setup/rehearsal", "/setup/models"}:
+            if self.server.setup_only and path not in {
+                "/setup/status", "/setup/rehearsal", "/setup/models", "/setup/heartbeat", "/setup/session-link",
+                "/setup/open-window",
+            }:
                 raise ProviderError("Esta ventana se usa para conectar proveedores.", 404)
+            if path == "/setup/session-link":
+                port = self.server.server_port
+                key = self.server.key.decode("ascii")
+                self.json_response(200, {"url": f"http://127.0.0.1:{port}/#access={key}"})
+                return
+            if path == "/setup/open-window":
+                port = self.server.server_port
+                key = self.server.key.decode("ascii")
+                opened = open_setup_window(f"http://127.0.0.1:{port}/#access={key}")
+                self.json_response(200 if opened else 503, {"opened": opened})
+                return
+            if path == "/setup/heartbeat":
+                self.json_response(200, {"active": True})
+                return
             if path == "/setup/rehearsal":
                 exercise = parse_qs(urlsplit(self.path).query).get("exercise", ["limit"])[0]
                 self.json_response(200, simulate_route(exercise))
@@ -372,17 +429,28 @@ class Server(ThreadingHTTPServer):
         self.ledger = ledger
         self.fallback = fallback
         self.setup_only = setup_only
+        self._activity_lock = Lock()
+        self._last_activity = time.monotonic()
         try:
             super().__init__(("127.0.0.1", port), Handler)
         except OSError as error:
             raise local_bind_error(port, error) from None
 
+    def touch_activity(self) -> None:
+        with self._activity_lock:
+            self._last_activity = time.monotonic()
+
+    def inactive_for(self) -> float:
+        with self._activity_lock:
+            return time.monotonic() - self._last_activity
+
 
 class SetupWindow:
-    """The credential window lives on loopback while the local MCP server runs."""
+    """Keep one setup address available for the lifetime of its MCP client."""
 
-    def __init__(self, ledger: Ledger):
+    def __init__(self, ledger: Ledger, port: int | None = None):
         self.ledger = ledger
+        self.port = port or read_setup_port(ledger.path.parent)
         self.server: Server | None = None
         self.lock = Lock()
 
@@ -390,25 +458,66 @@ class SetupWindow:
         try:
             with self.lock:
                 if self.server is None:
-                    server = Server(0, self.ledger, secrets.token_urlsafe(32), setup_only=True)
+                    port = self.port or 0
+                    server = Server(port, self.ledger, secrets.token_urlsafe(32), setup_only=True)
                     try:
                         Thread(target=server.serve_forever, daemon=True).start()
                     except RuntimeError:
                         server.server_close()
                         raise
                     self.server = server
+                    save_setup_port(self.server.server_port, self.ledger.path.parent)
                 port = self.server.server_port
                 key = self.server.key.decode("ascii")
-            return webbrowser.open(f"http://127.0.0.1:{port}/#access={key}", new=1)
+            return open_setup_window(f"http://127.0.0.1:{port}/#access={key}")
         except (OSError, RuntimeError, webbrowser.Error):
             return False
 
     def close(self) -> None:
         with self.lock:
-            if self.server is not None:
-                self.server.shutdown()
-                self.server.server_close()
-                self.server = None
+            server, self.server = self.server, None
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+
+
+def browser_window_command(prog_id: str, open_command: str, address: str) -> list[str] | None:
+    """Build a direct new-window command for the registered Windows browser."""
+    import re
+
+    match = re.match(r'\s*"([^\"]+\.exe)"|\s*([^\s]+\.exe)', open_command, re.IGNORECASE)
+    if not match:
+        return None
+    executable = match.group(1) or match.group(2)
+    browser = prog_id.casefold()
+    name = Path(executable).name.casefold()
+    if "firefox" in browser or name == "firefox.exe":
+        return [executable, "-new-window", address]
+    if any(marker in browser for marker in ("brave", "chrome", "edge")) or name in {
+        "brave.exe", "chrome.exe", "msedge.exe",
+    }:
+        return [executable, "--new-window", address]
+    return None
+
+
+def open_setup_window(address: str) -> bool:
+    """Open the local setup URL in a dedicated browser window where possible."""
+    if os.name == "nt":
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice") as key:
+                prog_id, _ = winreg.QueryValueEx(key, "ProgId")
+            with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, prog_id + r"\shell\open\command") as key:
+                command, _ = winreg.QueryValueEx(key, None)
+            argv = browser_window_command(prog_id, command, address)
+            if argv:
+                subprocess.Popen(argv, close_fds=True)
+                return True
+        except (OSError, ImportError, ValueError):
+            pass
+    return webbrowser.open(address, new=2)
 
 
 def serve(port: int, *, fallback: bool = False) -> None:
@@ -417,12 +526,57 @@ def serve(port: int, *, fallback: bool = False) -> None:
         server.serve_forever()
 
 
+def serve_setup_window(port: int = 0) -> None:
+    """Serve the key form on a fixed, saved address until it sits idle.
+
+    The chosen port is stored next to the ledger so the MCP and the CLI keep
+    using the same URL. The window stops after the inactivity timeout; the
+    next launch starts again at the same address.
+    """
+    directory = Ledger.default_directory()
+    if port == 0:
+        port = read_setup_port(directory) or 0
+    key = secrets.token_urlsafe(32)
+    with Server(port, Ledger(), key, setup_only=True) as server:
+        save_setup_port(server.server_port, directory)
+        base = f"http://127.0.0.1:{server.server_port}/#access={key}"
+        print(f"Configuración local de Demiurge en {base}", flush=True)
+        print("Demiurge se detendrá tras 20 minutos sin actividad en la configuración.", flush=True)
+        if not open_setup_window(base):
+            print(f"Abre {base} en el navegador de este equipo.", flush=True)
+        stop = Event()
+
+        def close_when_idle() -> None:
+            while not stop.wait(min(5.0, LOCAL_UI_IDLE_TIMEOUT / 4)):
+                if server.inactive_for() >= LOCAL_UI_IDLE_TIMEOUT:
+                    server.shutdown()
+                    return
+
+        Thread(target=close_when_idle, daemon=True).start()
+        try:
+            server.serve_forever()
+        finally:
+            stop.set()
+
+
 def start_dashboard(port: int = 0) -> None:
     key = secrets.token_urlsafe(32)
     with Server(port, Ledger(), key, fallback=True) as server:
         base = f"http://127.0.0.1:{server.server_port}/"
-        print(f"Demiurge está abierto en {base}. Cierra esta ventana para detenerlo.", flush=True)
+        print("Demiurge se detendrá tras 20 minutos sin actividad en el panel.", flush=True)
         address = base + "#access=" + key
         if not webbrowser.open(address):
             print(f"Abre {address} en el navegador de este equipo.", flush=True)
-        server.serve_forever()
+        stop = Event()
+
+        def close_when_idle() -> None:
+            while not stop.wait(min(5.0, LOCAL_UI_IDLE_TIMEOUT / 4)):
+                if server.inactive_for() >= LOCAL_UI_IDLE_TIMEOUT:
+                    server.shutdown()
+                    return
+
+        Thread(target=close_when_idle, daemon=True).start()
+        try:
+            server.serve_forever()
+        finally:
+            stop.set()
