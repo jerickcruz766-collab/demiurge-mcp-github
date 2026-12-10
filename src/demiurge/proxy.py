@@ -926,8 +926,10 @@ def serve_panel_process(port: int = 0, *, idle_timeout: float = LOCAL_UI_IDLE_TI
                         strict_port: bool = False) -> None:
     """Serve the detached panel process until it sits idle or is stopped."""
     directory = directory or Ledger.default_directory()
+    _announce(f"panel-serve: inicio pid={os.getpid()} dir={directory} port={port}")
     lifetime = acquire_file_lock(panel_lock_path(directory), timeout=0.5)
     if lifetime is None:
+        _announce("panel-serve: el candado de instancia no está disponible")
         state = read_panel_state(directory)
         if state is not None:
             _announce(f"El panel local de Demiurge ya está activo en http://127.0.0.1:{state['port']}/")
@@ -937,6 +939,7 @@ def serve_panel_process(port: int = 0, *, idle_timeout: float = LOCAL_UI_IDLE_TI
     instance_id = secrets.token_hex(8)
     requested = port or read_setup_port(directory) or 0
     ledger = Ledger(directory)
+    _announce(f"panel-serve: creando servidor en {requested}")
     try:
         try:
             server = Server(requested, ledger, key, fallback=True, setup_only=setup_only, instance_id=instance_id)
@@ -954,6 +957,7 @@ def serve_panel_process(port: int = 0, *, idle_timeout: float = LOCAL_UI_IDLE_TI
                 "token": key,
                 "mode": "setup" if setup_only else "panel",
             }, directory)
+            _announce(f"panel-serve: estado escrito y escuchando en {server.server_port}")
             url = f"http://127.0.0.1:{server.server_port}/#access={key}"
             _announce(f"Panel local de Demiurge en http://127.0.0.1:{server.server_port}/")
             _announce("El panel se detendrá tras 20 minutos sin actividad.")

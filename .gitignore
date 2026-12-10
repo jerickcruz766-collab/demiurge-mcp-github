@@ -7,4 +7,5 @@ dist/
 .env*
 .demiurge/
 eval-runs/
+tmp*/
 /.agents/plugins/marketplace.json
