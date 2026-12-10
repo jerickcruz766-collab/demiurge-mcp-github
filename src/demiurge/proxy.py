@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import socket
+import socketserver
 import sqlite3
 import subprocess
 import sys
@@ -620,6 +621,14 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"
+
+    def server_bind(self) -> None:
+        # HTTPServer.server_bind calls socket.getfqdn(), which can block on
+        # reverse DNS. The listener is loopback-only, so use the literal host.
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
 
     def __init__(self, port: int, ledger: Ledger, key: str, *, fallback: bool = False, setup_only: bool = False,
                  clock: Callable[[], float] = time.monotonic, instance_id: str | None = None):
