@@ -6,7 +6,8 @@
 - `demiurge panel-serve --idle-timeout 0.5 --port 0` arrancó, respondió y se detuvo solo: **1,76 s** contando el arranque del intérprete. El estado efímero desapareció al cerrar y el candado quedó libre; el segundo `ensure` reutilizó el mismo puerto, token e instancia con `reused=True`.
 - El panel real abrió en `/` con **8 fichas** y en `/panel` con el orbe y el registro de actividad: **100/100** en accesibilidad, buenas prácticas y SEO, **0 errores de consola** y **0 desbordes**. Tras detener el proceso del panel, el botón **Actualizar** mostró el aviso de inactividad y la dirección para volver a abrirlo.
 - El formulario del MCP y el panel de práctica comparten ahora un único proceso local y una sola dirección guardada. `open-ui` y `start` despiertan el panel y terminan; `remote`/`serve` siguen siendo explícitos y no se apagan por inactividad.
-- No se añadieron dependencias, fuentes externas ni imágenes. Las pruebas de subproceso usan una carpeta temporal del repositorio.
+- Flujo **Verify** en Windows, macOS y Linux con Python 3.10 y 3.13: seis trabajos en verde, sin cancelaciones en cascada.
+- La única dependencia nueva es `tomli` en Python 3.10 para leer `pyproject.toml`; no se añadieron fuentes externas ni imágenes. Las pruebas de subproceso usan una carpeta temporal del repositorio.
 
 ## Evidencia por versión y reanudación en 0.1.0-beta.19
 

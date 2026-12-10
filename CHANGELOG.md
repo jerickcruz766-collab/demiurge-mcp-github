@@ -46,6 +46,12 @@
 - La ventana usa una cookie local `HttpOnly` para administrar la sesión sin mostrar el token en el HTML.
 - `Abrir_Demiurge.cmd` comprueba si el código fuente instalado cambió y reinstala solo cuando hace falta.
 
+### Compatibilidad
+
+- Dependencia condicional `tomli` para leer `pyproject.toml` en Python 3.10; Python 3.11 y posteriores usan `tomllib` de la biblioteca estándar.
+- Arranque del panel sin DNS inverso: `Server.server_bind` usa la dirección literal de loopback y evita bloqueos de `socket.getfqdn()`.
+- Flujo **Verify** en Windows, macOS y Linux con Python 3.10 y 3.13, sin cancelaciones en cascada.
+
 ## 0.1.0-beta.20 · 4 de diciembre de 2026
 
 - Herramienta MCP `learning_evidence` para inspeccionar estrategias aprendidas, flujos de prueba, recompensas y regresiones sin duplicar el texto privado de la evidencia.
