@@ -3,37 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Conecta las APIs de modelos que uses. Las claves se validan y se guardan en este equipo.">
   <title>Demiurge · Configuración local</title>
   <!-- assets -->
 </head>
 <body>
   <main class="setup-window">
     <header class="setup-topbar">
-      <a class="setup-brand" href="/" aria-label="Demiurge, inicio de configuración">
+      <a class="setup-brand" href="/">
         <span class="setup-mark" aria-hidden="true">D</span>
         <span>Demiurge</span>
-        <span class="setup-brand-tag">MCP LOCAL</span>
+        <span class="setup-brand-tag">Configuración local</span>
       </a>
       <span class="local-badge"><span class="local-indicator" aria-hidden="true"></span>Solo en este equipo</span>
     </header>
-    <!-- rehearsal -->
     <section class="setup-intro" aria-labelledby="setup-title">
-      <p class="setup-kicker">CONFIGURACIÓN LOCAL <span>·</span> SIN CUENTA DEMIURGE</p>
-      <h1 id="setup-title">Tus modelos.<br>Tu forma de trabajar.</h1>
-      <p class="setup-lead">Conecta una API cuando la necesites. La guía, los planes y los puntos de control funcionan sin claves.</p>
-      <ol class="setup-steps" aria-label="Pasos para conectar un proveedor">
-        <li><span>1</span><span>Elige proveedor</span></li>
-        <li><span>2</span><span>Añade tu clave</span></li>
-        <li><span>3</span><span>Prueba y listo</span></li>
-      </ol>
+      <div class="intro-copy">
+        <p class="setup-kicker">Demiurge · configuración local</p>
+        <h1 id="setup-title">Conecta tus modelos</h1>
+        <p class="setup-lead">La guía, los planes y las comprobaciones funcionan sin conectar nada. Cuando quieras consultar un modelo, pega su clave una vez y pruébala aquí mismo.</p>
+        <ol class="setup-steps">
+          <li><span>1</span><span>Elige proveedor</span></li>
+          <li><span>2</span><span>Añade tu clave</span></li>
+          <li><span>3</span><span>Prueba y listo</span></li>
+        </ol>
+      </div>
+      <aside class="local-card" aria-labelledby="local-card-title">
+        <div class="local-card-head">
+          <p class="local-card-kicker">Núcleo local</p>
+          <span class="local-status"><span class="local-indicator" aria-hidden="true"></span>Activo</span>
+        </div>
+        <div class="local-orb" aria-hidden="true"></div>
+        <h2 id="local-card-title">Todo queda en este equipo</h2>
+        <p class="local-count"><strong data-setup-count>0</strong><span data-setup-count-label>proveedores conectados</span></p>
+        <dl class="local-facts">
+          <div><dt>Claves</dt><dd>Almacén del sistema</dd></div>
+          <div><dt>Datos</dt><dd>Solo en este equipo</dd></div>
+          <div><dt>Versión</dt><dd><!-- version --></dd></div>
+        </dl>
+        <p class="local-note" data-setup-names>Sin conexiones todavía.</p>
+      </aside>
     </section>
     <section class="setup-config" aria-labelledby="connect-title">
       <div class="config-heading">
         <div>
-          <p class="config-kicker">TUS CONEXIONES</p>
+          <p class="config-kicker">Tus conexiones</p>
           <h2 id="connect-title">Conecta un proveedor</h2>
         </div>
-        <a class="portable-link" href="/portable">Abrir Demiurge Portátil <span aria-hidden="true">↗</span></a>
+        <div class="heading-links">
+          <a class="portable-link" href="/portable">Abrir Demiurge Portátil <span aria-hidden="true">↗</span></a>
+          <!-- advanced -->
+        </div>
       </div>
       <div id="local-connection" class="locked-state" hidden>
         <span class="lock-mark" aria-hidden="true">↗</span>
@@ -43,7 +63,7 @@
         </div>
       </div>
       <p id="setup-status" class="setup-status" role="status" aria-live="polite">Todas las opciones están visibles. Pega tu clave en la ficha del proveedor que uses.</p>
-      <div id="setup-cards" class="providers">
+      <div id="setup-cards" class="providers" data-origin="<!-- origin -->">
         <!-- providers -->
       </div>
       <div class="session-tools">
@@ -54,9 +74,10 @@
         <p id="copy-session-status" role="status" aria-live="polite">«Abrir otra ventana» crea una ventana nueva; «Copiar enlace» solo copia el acceso temporal.</p>
       </div>
     </section>
+    <!-- rehearsal -->
     <footer class="setup-footer">
       <span class="privacy-mark" aria-hidden="true">●</span>
-      <p>Tu clave se valida en este equipo y se guarda en su almacén seguro. No se envía al chat ni a servidores de Demiurge.</p>
+      <p><span class="setup-version">Versión <!-- version --></span> · Tu clave se valida en este equipo y se guarda en su almacén seguro. No se envía al chat ni a servidores de Demiurge.</p>
     </footer>
   </main>
 </body>

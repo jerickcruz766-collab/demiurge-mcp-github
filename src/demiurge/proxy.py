@@ -2,20 +2,25 @@
 
 import errno
 import hmac
+import http.client
 import json
 import os
 import secrets
+import socket
 import sqlite3
 import subprocess
+import sys
 import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from itertools import chain
 from pathlib import Path
 from threading import Event, Lock, Thread
+from typing import Callable
 from urllib.parse import parse_qs, urlsplit
 
 from .catalog import MODEL_MENU_PROVIDERS, PROVIDERS, model_reasoning_options
@@ -33,6 +38,29 @@ MAX_BODY = 256 * 1024
 ALIASES = ("demiurge/auto", "demiurge/code", "demiurge/reasoning")
 LOCAL_UI_IDLE_TIMEOUT = 20 * 60
 SETUP_PORT_FILE = "setup-port.txt"
+PANEL_STATE_FILE = "panel-state.json"
+PANEL_LOCK_FILE = "panel.lock"
+PANEL_BOOT_LOCK_FILE = "panel-boot.lock"
+PANEL_APP = "demiurge-mcp"
+PANEL_START_TIMEOUT = 8.0
+ASSETS = {
+    "/app.js": ("app.js", "text/javascript"),
+    "/style.css": ("style.css", "text/css"),
+    "/portable.css": ("portable.css", "text/css"),
+    "/portable.js": ("portable.js", "text/javascript"),
+}
+PASSIVE_GET_PATHS = frozenset({"/health", "/panel/activity", *ASSETS})
+
+
+@dataclass(frozen=True)
+class PanelEndpoint:
+    """Address of the single local panel service."""
+
+    url: str
+    port: int
+    token: str
+    instance_id: str
+    reused: bool
 
 
 def setup_port_path(directory: Path | None = None) -> Path:
@@ -54,6 +82,149 @@ def save_setup_port(port: int, directory: Path | None = None) -> None:
     path = setup_port_path(directory)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(str(port), encoding="ascii")
+
+
+def panel_state_path(directory: Path | None = None) -> Path:
+    return (directory or Ledger.default_directory()) / PANEL_STATE_FILE
+
+
+def panel_lock_path(directory: Path | None = None) -> Path:
+    return (directory or Ledger.default_directory()) / PANEL_LOCK_FILE
+
+
+def read_panel_state(directory: Path | None = None) -> dict | None:
+    path = panel_state_path(directory)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("app") != PANEL_APP:
+        return None
+    try:
+        port = int(data["port"])
+        token = str(data["token"])
+        instance_id = str(data["instance_id"])
+        pid = int(data.get("pid", 0))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not 1 <= port <= 65535 or not token or not instance_id:
+        return None
+    return {**data, "app": PANEL_APP, "port": port, "token": token,
+            "instance_id": instance_id, "pid": pid}
+
+
+def write_panel_state(state: dict, directory: Path | None = None) -> None:
+    path = panel_state_path(directory)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps(state, ensure_ascii=False))
+    if os.name != "nt":
+        os.chmod(temporary, 0o600)
+    os.replace(temporary, path)
+
+
+def clear_panel_state(directory: Path | None = None, instance_id: str | None = None) -> None:
+    state = read_panel_state(directory)
+    if state is None or (instance_id is not None and state["instance_id"] != instance_id):
+        return
+    try:
+        panel_state_path(directory).unlink()
+    except OSError:
+        pass
+
+
+def _lock_handle(handle) -> bool:
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            os.lseek(handle.fileno(), 0, os.SEEK_SET)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _unlock_handle(handle) -> None:
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            os.lseek(handle.fileno(), 0, os.SEEK_SET)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    except OSError:
+        pass
+
+
+def acquire_file_lock(path: Path, timeout: float = 0.0):
+    """Take an exclusive, non-blocking lock on a file, or return None."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        handle = path.open("a+b")
+    except OSError:
+        return None
+    try:
+        handle.seek(0, os.SEEK_END)
+        if handle.tell() == 0:
+            handle.write(b"\0")
+            handle.flush()
+        deadline = time.monotonic() + max(0.0, timeout)
+        while True:
+            if _lock_handle(handle):
+                return handle
+            if time.monotonic() >= deadline:
+                handle.close()
+                return None
+            time.sleep(0.05)
+    except OSError:
+        handle.close()
+        return None
+
+
+def release_file_lock(handle) -> None:
+    if handle is not None:
+        _unlock_handle(handle)
+        handle.close()
+
+
+def panel_is_locked(directory: Path | None = None) -> bool:
+    """True when a Demiurge panel process holds the lifetime lock."""
+    path = panel_lock_path(directory)
+    if not path.exists():
+        return False
+    handle = acquire_file_lock(path, timeout=0)
+    if handle is None:
+        return True
+    release_file_lock(handle)
+    return False
+
+
+def probe_panel(port: int, timeout: float = 0.6) -> dict | None:
+    """Read the public /health signature of a live panel, without its key."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        connection.request("GET", "/health")
+        response = connection.getresponse()
+        if response.status != 200:
+            return None
+        data = json.loads(response.read(4096))
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    finally:
+        connection.close()
+    if not isinstance(data, dict) or data.get("app") != PANEL_APP:
+        return None
+    return data
 
 
 def local_key() -> str:
@@ -189,7 +360,6 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if host not in allowed or (origin is not None and origin != f"http://{host}"):
             raise ProviderError("Utiliza la dirección local que muestra Demiurge.", 403)
-        self.server.touch_activity()
 
     def authenticate(self) -> None:
         bearer = self.headers.get("Authorization", "")
@@ -221,34 +391,48 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         try:
-            self.validate_local()
             path = self.path.partition("?")[0]
+            self.validate_local()
+            if path == "/health":
+                self.json_response(200, {
+                    "app": PANEL_APP, "ok": True, "pid": os.getpid(),
+                    "instance_id": self.server.instance_id,
+                })
+                return
             if path == "/":
-                page = render_key_setup() if self.server.setup_only else render_page(practice=True)
+                self.server.touch_activity()
+                page = render_key_setup(advanced=not self.server.setup_only)
                 data = page.encode("utf-8")
                 cookie = (f"demiurge_session={self.server.key.decode('ascii')}; Path=/; HttpOnly; SameSite=Strict"
                           if self.server.setup_only else None)
                 self.headers_for(200, "text/html; charset=utf-8", len(data), cookie=cookie)
                 self.wfile.write(data)
                 return
+            if path == "/panel":
+                if self.server.setup_only:
+                    raise ProviderError("Abre el panel de práctica desde la aplicación Demiurge.", 404)
+                self.server.touch_activity()
+                data = render_page(practice=True).encode("utf-8")
+                self.headers_for(200, "text/html; charset=utf-8", len(data))
+                self.wfile.write(data)
+                return
             if path == "/portable":
                 from .continuation import portable_page
 
+                self.server.touch_activity()
                 data = portable_page(standalone=False).encode("utf-8")
                 self.headers_for(200, "text/html; charset=utf-8", len(data))
                 self.wfile.write(data)
                 return
-            assets = {"/app.js": ("app.js", "text/javascript"),
-                      "/style.css": ("style.css", "text/css"),
-                      "/portable.css": ("portable.css", "text/css"),
-                      "/portable.js": ("portable.js", "text/javascript")}
-            if path in assets:
-                name, content_type = assets[path]
+            if path in ASSETS:
+                name, content_type = ASSETS[path]
                 data = files("demiurge").joinpath("web", name).read_bytes()
                 self.headers_for(200, content_type + "; charset=utf-8", len(data))
                 self.wfile.write(data)
                 return
             self.authenticate()
+            if path not in PASSIVE_GET_PATHS:
+                self.server.touch_activity()
             if self.server.setup_only and path not in {
                 "/setup/status", "/setup/rehearsal", "/setup/models", "/setup/heartbeat", "/setup/session-link",
                 "/setup/open-window",
@@ -286,13 +470,25 @@ class Handler(BaseHTTPRequestHandler):
                 ledger = self.server.ledger
                 usage = ledger.status()
                 self.json_response(200, {
-                    "profiles": [{"provider": p.provider, "model": p.model, "delegate": p.delegate,
+                    "profiles": [{"provider": p.provider, "name": PROVIDERS[p.provider].name,
+                                  "model": p.model, "delegate": p.delegate,
                                   "reasoning": p.reasoning,
                                   "reasoning_options": model_reasoning_options(PROVIDERS[p.provider], p.model)
                                   if p.provider in MODEL_MENU_PROVIDERS else ()}
                                  for p in ledger.profiles().values()],
                     "paused": usage["paused"], "usage": usage["today"],
                 })
+                return
+            if path == "/panel/activity":
+                payload = self.server.ledger.activity()
+                for item in payload["providers"]:
+                    config = PROVIDERS.get(item["provider"])
+                    item["name"] = config.name if config else item["provider"]
+                for item in payload["recent"]:
+                    config = PROVIDERS.get(item["provider"])
+                    item["name"] = config.name if config else item["provider"]
+                payload["connected"] = len(self.server.ledger.profiles())
+                self.json_response(200, payload)
                 return
             if path != "/v1/models":
                 raise ProviderError("Ruta desconocida.", 404)
@@ -317,6 +513,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.validate_local()
             self.authenticate()
+            self.server.touch_activity()
             if path == "/setup/connect":
                 self.json_response(200, connect_provider(self.server.ledger, self.get_payload()))
                 return
@@ -424,13 +621,16 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"
 
-    def __init__(self, port: int, ledger: Ledger, key: str, *, fallback: bool = False, setup_only: bool = False):
+    def __init__(self, port: int, ledger: Ledger, key: str, *, fallback: bool = False, setup_only: bool = False,
+                 clock: Callable[[], float] = time.monotonic, instance_id: str | None = None):
         self.key = checked_key(key)
         self.ledger = ledger
         self.fallback = fallback
         self.setup_only = setup_only
+        self.instance_id = instance_id or secrets.token_hex(8)
+        self.clock = clock
         self._activity_lock = Lock()
-        self._last_activity = time.monotonic()
+        self._last_activity = clock()
         try:
             super().__init__(("127.0.0.1", port), Handler)
         except OSError as error:
@@ -438,34 +638,59 @@ class Server(ThreadingHTTPServer):
 
     def touch_activity(self) -> None:
         with self._activity_lock:
-            self._last_activity = time.monotonic()
+            self._last_activity = self.clock()
 
     def inactive_for(self) -> float:
         with self._activity_lock:
-            return time.monotonic() - self._last_activity
+            return self.clock() - self._last_activity
 
 
 class SetupWindow:
-    """Keep one setup address available for the lifetime of its MCP client."""
+    """Embedded setup server kept for tests and single-process use.
 
-    def __init__(self, ledger: Ledger, port: int | None = None):
+    Production opens the detached panel with :func:`ensure_panel_server`, so
+    the address survives the MCP client and is shared by every entry point.
+    """
+
+    def __init__(self, ledger: Ledger, port: int | None = None, *,
+                 idle_timeout: float = LOCAL_UI_IDLE_TIMEOUT, clock: Callable[[], float] = time.monotonic):
         self.ledger = ledger
         self.port = port or read_setup_port(ledger.path.parent)
+        self.idle_timeout = idle_timeout
+        self.clock = clock
         self.server: Server | None = None
         self.lock = Lock()
+        self._idle_stop = Event()
+
+    def _watch_idle(self, server: Server) -> None:
+        interval = max(0.05, min(5.0, self.idle_timeout / 4))
+        while not self._idle_stop.wait(interval):
+            if server.inactive_for() < self.idle_timeout:
+                continue
+            with self.lock:
+                if self.server is not server:
+                    return
+                server.shutdown()
+                server.server_close()
+                self.server = None
+                self._idle_stop.set()
+            return
 
     def open(self) -> bool:
         try:
             with self.lock:
                 if self.server is None:
                     port = self.port or 0
-                    server = Server(port, self.ledger, secrets.token_urlsafe(32), setup_only=True)
+                    server = Server(port, self.ledger, secrets.token_urlsafe(32), setup_only=True, clock=self.clock)
                     try:
                         Thread(target=server.serve_forever, daemon=True).start()
                     except RuntimeError:
                         server.server_close()
                         raise
                     self.server = server
+                    self.port = server.server_port
+                    self._idle_stop = Event()
+                    Thread(target=self._watch_idle, args=(server,), daemon=True).start()
                     save_setup_port(self.server.server_port, self.ledger.path.parent)
                 port = self.server.server_port
                 key = self.server.key.decode("ascii")
@@ -476,9 +701,10 @@ class SetupWindow:
     def close(self) -> None:
         with self.lock:
             server, self.server = self.server, None
-        if server is not None:
-            server.shutdown()
-            server.server_close()
+            self._idle_stop.set()
+            if server is not None:
+                server.shutdown()
+                server.server_close()
 
 
 def browser_window_command(prog_id: str, open_command: str, address: str) -> list[str] | None:
@@ -526,57 +752,239 @@ def serve(port: int, *, fallback: bool = False) -> None:
         server.serve_forever()
 
 
-def serve_setup_window(port: int = 0) -> None:
-    """Serve the key form on a fixed, saved address until it sits idle.
+_PANEL_CHILDREN: list[subprocess.Popen] = []
 
-    The chosen port is stored next to the ledger so the MCP and the CLI keep
-    using the same URL. The window stops after the inactivity timeout; the
-    next launch starts again at the same address.
+
+def _reap_panel_children() -> None:
+    _PANEL_CHILDREN[:] = [process for process in _PANEL_CHILDREN if process.poll() is None]
+
+
+def _panel_endpoint(state: dict, reused: bool) -> PanelEndpoint:
+    port = state["port"]
+    token = state["token"]
+    return PanelEndpoint(
+        url=f"http://127.0.0.1:{port}/#access={token}",
+        port=port,
+        token=token,
+        instance_id=state["instance_id"],
+        reused=reused,
+    )
+
+
+def _live_panel(directory: Path, *, reused: bool = True) -> PanelEndpoint | None:
+    """Return the running panel when its lock, state and health agree."""
+    state = read_panel_state(directory)
+    if state is None or not panel_is_locked(directory):
+        return None
+    health = probe_panel(state["port"])
+    if health is None or health.get("instance_id") != state["instance_id"]:
+        return None
+    return _panel_endpoint(state, reused=reused)
+
+
+def _wait_for_unlock(directory: Path, timeout: float = 2.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not panel_is_locked(directory):
+            return True
+        time.sleep(0.05)
+    return not panel_is_locked(directory)
+
+
+def _wait_for_panel(directory: Path, process: subprocess.Popen | None = None) -> PanelEndpoint | None:
+    deadline = time.monotonic() + PANEL_START_TIMEOUT
+    while time.monotonic() < deadline:
+        endpoint = _live_panel(directory, reused=False)
+        if endpoint is not None:
+            return endpoint
+        if process is not None and process.poll() is not None:
+            return None
+        time.sleep(0.05)
+    return None
+
+
+def ensure_panel_server(directory: Path | None = None, *, open_browser: bool = True,
+                        idle_timeout: float = LOCAL_UI_IDLE_TIMEOUT,
+                        preferred_port: int | None = None,
+                        strict_port: bool = False) -> tuple[PanelEndpoint, bool]:
+    """Start the single local panel on demand or reuse the running one.
+
+    The panel runs in its own detached process, so it survives the MCP client,
+    is shared by every entry point and stops after the inactivity timeout.
     """
-    directory = Ledger.default_directory()
-    if port == 0:
-        port = read_setup_port(directory) or 0
+    directory = directory or Ledger.default_directory()
+    _reap_panel_children()
+    boot = acquire_file_lock(directory / PANEL_BOOT_LOCK_FILE, timeout=PANEL_START_TIMEOUT)
+    if boot is None:
+        raise ProviderError("El panel local está ocupado por otra instancia. Espera un momento y vuelve a intentarlo.", 503)
+    try:
+        endpoint = _live_panel(directory)
+        if endpoint is not None:
+            if strict_port and preferred_port and endpoint.port != preferred_port:
+                raise ProviderError(
+                    f"Ya hay un panel de Demiurge activo en el puerto {endpoint.port}. "
+                    "Ciérralo o usa esa dirección.", 409,
+                )
+            opened = open_setup_window(endpoint.url) if open_browser else False
+            return endpoint, opened
+        if panel_is_locked(directory):
+            _wait_for_unlock(directory)
+            endpoint = _live_panel(directory)
+            if endpoint is not None:
+                if strict_port and preferred_port and endpoint.port != preferred_port:
+                    raise ProviderError(
+                        f"Ya hay un panel de Demiurge activo en el puerto {endpoint.port}. "
+                        "Ciérralo o usa esa dirección.", 409,
+                    )
+                opened = open_setup_window(endpoint.url) if open_browser else False
+                return endpoint, opened
+        if panel_is_locked(directory):
+            raise ProviderError("El panel local se está reiniciando. Espera un momento y vuelve a intentarlo.", 503)
+        clear_panel_state(directory)
+        requested = preferred_port or read_setup_port(directory) or 0
+        if preferred_port:
+            if strict_port:
+                try:
+                    with socket.create_server(("127.0.0.1", preferred_port)):
+                        pass
+                except OSError as error:
+                    raise local_bind_error(preferred_port, error) from None
+            save_setup_port(preferred_port, directory)
+        command = [
+            sys.executable, "-m", "demiurge", "panel-serve",
+            "--port", str(requested), "--idle-timeout", str(float(idle_timeout)),
+        ]
+        if strict_port:
+            command.append("--strict-port")
+        options = {}
+        flags = 0
+        environment = os.environ.copy()
+        environment["DEMIURGE_HOME"] = str(directory)
+        if os.name == "nt":
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            options["start_new_session"] = True
+        process = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            close_fds=True, creationflags=flags, env=environment, **options,
+        )
+        _PANEL_CHILDREN.append(process)
+        endpoint = _wait_for_panel(directory, process)
+        if endpoint is None:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+            raise ProviderError(
+                "Demiurge no pudo iniciar el panel local. Ejecuta «demiurge panel-serve» en una terminal para ver el error.",
+                503,
+            )
+        opened = open_setup_window(endpoint.url) if open_browser else False
+        return endpoint, opened
+    finally:
+        release_file_lock(boot)
+
+
+def open_local_panel(directory: Path | None = None) -> str:
+    """Open the local panel from an MCP tool and explain its lifecycle."""
+    endpoint, opened = ensure_panel_server(directory, open_browser=True)
+    if opened:
+        return (
+            "Se abrió el panel local de Demiurge. Puedes practicar sin clave o conectar una API. "
+            "Queda disponible aunque cierres este chat y se detiene tras 20 minutos sin actividad. "
+            "Si lo cierras, pide de nuevo «Abre la configuración de Demiurge»."
+        )
+    return (
+        f"El panel local de Demiurge está activo en http://127.0.0.1:{endpoint.port}/, pero no se pudo abrir "
+        "el navegador. Ejecuta «demiurge open-ui» en una terminal o abre esa dirección en tu navegador. "
+        "Se detiene tras 20 minutos sin actividad."
+    )
+
+
+def _announce(message: str) -> None:
+    """Print when the interpreter has a console, including pythonw."""
+    try:
+        print(message, flush=True)
+    except (AttributeError, OSError, ValueError):
+        pass
+
+
+def serve_panel_process(port: int = 0, *, idle_timeout: float = LOCAL_UI_IDLE_TIMEOUT,
+                        setup_only: bool = False, open_browser: bool = False,
+                        directory: Path | None = None, stop: Event | None = None,
+                        strict_port: bool = False) -> None:
+    """Serve the detached panel process until it sits idle or is stopped."""
+    directory = directory or Ledger.default_directory()
+    lifetime = acquire_file_lock(panel_lock_path(directory), timeout=0.5)
+    if lifetime is None:
+        state = read_panel_state(directory)
+        if state is not None:
+            _announce(f"El panel local de Demiurge ya está activo en http://127.0.0.1:{state['port']}/")
+        return
+    stop = stop or Event()
     key = secrets.token_urlsafe(32)
-    with Server(port, Ledger(), key, setup_only=True) as server:
-        save_setup_port(server.server_port, directory)
-        base = f"http://127.0.0.1:{server.server_port}/#access={key}"
-        print(f"Configuración local de Demiurge en {base}", flush=True)
-        print("Demiurge se detendrá tras 20 minutos sin actividad en la configuración.", flush=True)
-        if not open_setup_window(base):
-            print(f"Abre {base} en el navegador de este equipo.", flush=True)
-        stop = Event()
-
-        def close_when_idle() -> None:
-            while not stop.wait(min(5.0, LOCAL_UI_IDLE_TIMEOUT / 4)):
-                if server.inactive_for() >= LOCAL_UI_IDLE_TIMEOUT:
-                    server.shutdown()
-                    return
-
-        Thread(target=close_when_idle, daemon=True).start()
+    instance_id = secrets.token_hex(8)
+    requested = port or read_setup_port(directory) or 0
+    ledger = Ledger(directory)
+    try:
         try:
-            server.serve_forever()
-        finally:
-            stop.set()
+            server = Server(requested, ledger, key, fallback=True, setup_only=setup_only, instance_id=instance_id)
+        except ProviderError:
+            if not requested or strict_port:
+                raise
+            server = Server(0, ledger, key, fallback=True, setup_only=setup_only, instance_id=instance_id)
+        with server:
+            save_setup_port(server.server_port, directory)
+            write_panel_state({
+                "app": PANEL_APP,
+                "port": server.server_port,
+                "pid": os.getpid(),
+                "instance_id": instance_id,
+                "token": key,
+                "mode": "setup" if setup_only else "panel",
+            }, directory)
+            url = f"http://127.0.0.1:{server.server_port}/#access={key}"
+            _announce(f"Panel local de Demiurge en http://127.0.0.1:{server.server_port}/")
+            _announce("El panel se detendrá tras 20 minutos sin actividad.")
+            if open_browser and not open_setup_window(url):
+                _announce(f"Abre {url} en el navegador de este equipo.")
+
+            def retire() -> None:
+                clear_panel_state(directory, instance_id)
+                server.shutdown()
+
+            def stop_server() -> None:
+                stop.wait()
+                retire()
+
+            def close_when_idle() -> None:
+                interval = max(0.05, min(5.0, idle_timeout / 4))
+                while not stop.wait(interval):
+                    if server.inactive_for() >= idle_timeout:
+                        retire()
+                        return
+
+            Thread(target=stop_server, daemon=True).start()
+            Thread(target=close_when_idle, daemon=True).start()
+            try:
+                server.serve_forever()
+            finally:
+                stop.set()
+    finally:
+        clear_panel_state(directory, instance_id)
+        release_file_lock(lifetime)
+
+
+def serve_setup_window(port: int = 0) -> None:
+    """Open the single local panel on demand instead of keeping a server alive."""
+    endpoint, opened = ensure_panel_server(open_browser=True, preferred_port=port or None, strict_port=bool(port))
+    _announce(f"Panel local de Demiurge en http://127.0.0.1:{endpoint.port}/")
+    _announce("El panel se detendrá tras 20 minutos sin actividad.")
+    if not opened:
+        _announce(f"Abre {endpoint.url} en el navegador de este equipo.")
 
 
 def start_dashboard(port: int = 0) -> None:
-    key = secrets.token_urlsafe(32)
-    with Server(port, Ledger(), key, fallback=True) as server:
-        base = f"http://127.0.0.1:{server.server_port}/"
-        print("Demiurge se detendrá tras 20 minutos sin actividad en el panel.", flush=True)
-        address = base + "#access=" + key
-        if not webbrowser.open(address):
-            print(f"Abre {address} en el navegador de este equipo.", flush=True)
-        stop = Event()
-
-        def close_when_idle() -> None:
-            while not stop.wait(min(5.0, LOCAL_UI_IDLE_TIMEOUT / 4)):
-                if server.inactive_for() >= LOCAL_UI_IDLE_TIMEOUT:
-                    server.shutdown()
-                    return
-
-        Thread(target=close_when_idle, daemon=True).start()
-        try:
-            server.serve_forever()
-        finally:
-            stop.set()
+    serve_setup_window(port)

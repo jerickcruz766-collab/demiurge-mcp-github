@@ -1,4 +1,4 @@
-﻿"""Tests for the swarm MCP tools (spec 003, T207)."""
+﻿"""Tests for the swarm MCP tools."""
 
 import asyncio
 import tempfile

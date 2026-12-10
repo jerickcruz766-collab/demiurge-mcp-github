@@ -1,6 +1,6 @@
-"""Swarm neuronal: tablero compartido, neuronas y verificador inhibidor (spec 003, P0).
+"""Swarm neuronal: tablero compartido, neuronas y verificador inhibidor.
 
-El swarm modela un patrón de coordinación multiagente como una red de neuronas locales:
+El swarm modela la coordinación por turnos como una red de neuronas locales:
 
 - Cada worker es una ``Neuron`` con activación en [0, 1], umbral, peso por rol y un turno
   refractario. No usa aleatorio, reloj ni ML: dos ejecuciones con los mismos mensajes producen el

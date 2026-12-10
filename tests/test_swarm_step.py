@@ -1,4 +1,4 @@
-"""Tests for swarm coordination, stop conditions and the inhibitory verifier (T203-T205)."""
+"""Tests for swarm coordination, stop conditions and the inhibitory verifier."""
 
 import tempfile
 import unittest

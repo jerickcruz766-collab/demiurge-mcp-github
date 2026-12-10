@@ -14,7 +14,9 @@ La primera unidad útil es registrar un proveedor y entender una respuesta con s
 | Proxy | Chat Completions, Responses y Messages de texto con SSE incremental. |
 | Visión | El usuario elige una imagen y autoriza su uso mediante un identificador de un solo uso. |
 | Instalación | Paquete Python, instalador de Windows, paquete UV para Claude Desktop y configuración para seis clientes. |
-| Alta desde Claude Desktop | `open_setup` abre una página local dedicada a claves. El proceso MCP comparte el almacén de credenciales y el registro con el panel. |
+| Alta desde Claude Desktop | `open_setup` abre el panel local en un proceso independiente bajo demanda. Comparte el almacén de credenciales y el registro, se apaga tras 20 minutos sin actividad y se reabre en la misma dirección guardada. |
+| Ciclo local | Un solo panel por equipo, puerto guardado, candado de instancia, `GET /health` público en loopback y apagado por inactividad real. `demiurge remote/serve` queda fuera de este ciclo. |
+| Perfiles de herramientas | `full` (34), `core` (26) y `minimal` (20) mediante `DEMIURGE_TOOL_PROFILE`; el perfil desconocido vuelve a `full`. |
 | Asistencia para tareas | `development_guide` selecciona guías y criterios de prueba. Trabaja con fallos resumidos por el agente y puede recomendar un cambio de enfoque. |
 | Continuidad | `task_checkpoint` guarda por nombre el objetivo, las decisiones, las comprobaciones y el siguiente paso en SQLite cuando el usuario lo pide. |
 | Flujo por especificación | `development_workflow` conserva requisitos, plan, tareas y resultados por revisión. Muestra las preguntas abiertas, los requisitos que faltan en el plan y la próxima tarea que requiere comprobación. |

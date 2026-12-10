@@ -1,0 +1,56 @@
+<section class="activity" id="activity" aria-labelledby="activity-title" hidden>
+  <div class="activity-head">
+    <div>
+      <p class="section-kicker">Registro local</p>
+      <h2 id="activity-title">Registro de actividad</h2>
+      <p class="activity-lead">Peticiones, tokens y contexto guardados en este equipo durante los últimos 7 días.</p>
+    </div>
+    <button id="activity-refresh" class="secondary" type="button">Actualizar</button>
+  </div>
+  <div class="metric-grid">
+    <article class="metric metric-wide">
+      <p class="metric-label">Hoy</p>
+      <p class="metric-value"><span data-metric="today-attempts">0</span> <span class="metric-unit" data-metric="today-unit">peticiones</span></p>
+      <p class="metric-note" data-metric="today-tokens">0 tokens · 0 fallos</p>
+    </article>
+    <article class="metric">
+      <p class="metric-label">Tokens · 7 días</p>
+      <p class="metric-value" data-metric="total-tokens">0</p>
+      <p class="metric-note" data-metric="token-split">0 entrada · 0 salida</p>
+    </article>
+    <article class="metric">
+      <p class="metric-label">Proveedores</p>
+      <p class="metric-value" data-metric="providers">0</p>
+      <p class="metric-note" data-metric="paused">Sin pausas</p>
+    </article>
+    <article class="metric">
+      <p class="metric-label">Contexto guardado</p>
+      <p class="metric-value" data-metric="context">0</p>
+      <p class="metric-note" data-metric="context-split">0 puntos de control · 0 flujos</p>
+    </article>
+  </div>
+  <div class="activity-body">
+    <figure class="activity-map">
+      <div class="orb-stage">
+        <canvas id="activity-orb" width="720" height="720" aria-hidden="true"></canvas>
+        <canvas id="activity-sphere" width="720" height="720" role="img" aria-label="Actividad por proveedor" aria-describedby="sphere-desc" title="Arrastra para girar; mueve el puntero sobre el orbe para deformarlo"></canvas>
+      </div>
+      <p id="sphere-desc" class="visually-hidden">Sin actividad registrada.</p>
+      <figcaption id="activity-caption">Sin actividad registrada en los últimos 7 días.</figcaption>
+    </figure>
+    <div class="activity-side">
+      <div class="activity-block">
+        <h3>Por proveedor</h3>
+        <ul id="provider-activity" class="provider-activity"><li class="empty">Sin actividad todavía.</li></ul>
+      </div>
+      <div class="activity-block">
+        <h3>Últimos 7 días</h3>
+        <div id="activity-days" class="activity-days"></div>
+      </div>
+      <div class="activity-block">
+        <h3>Señales recientes</h3>
+        <ul id="signal-feed" class="signal-feed" aria-live="polite"><li class="empty">Sin señales todavía.</li></ul>
+      </div>
+    </div>
+  </div>
+</section>

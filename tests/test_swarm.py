@@ -1,4 +1,4 @@
-"""Tests for the neural swarm board and persistence (spec 003, T201-T202)."""
+"""Tests for the neural swarm board and persistence."""
 
 import tempfile
 import unittest

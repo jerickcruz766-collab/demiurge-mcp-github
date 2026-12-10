@@ -1,12 +1,12 @@
 # Verificación de la beta
 
-## Trazabilidad de aprendizaje y preparación 0.1.0-beta.20
+## Panel local bajo demanda
 
-- `learning_evidence` se probó mediante el servidor MCP: devuelve flujos, recompensas y regresiones por estrategia; respeta el ámbito proyecto/contexto y rechaza estrategias desconocidas y límites inválidos. La prueba confirma que no repite el texto original de evidencia.
-- Pasaron **99 pruebas automatizadas** desde la carpeta limpia de publicación con Python 3.13.
-- Dos compilaciones del MCPB produjeron el mismo SHA-256. El manifiesto MCPB pasó el validador oficial de esquema; `mcpb info` identificó el nombre y versión correctos.
-- Demiurge Portátil se generó desde el paquete beta.20. La suite comprobó que no requiere solicitudes de red externas.
-- Esto valida código y paquete en el entorno local. No sustituye pruebas en Claude Desktop real, el piloto con principiantes, la auditoría de accesibilidad ni una evaluación de modelos en cuentas reales.
+- Se ejecutaron **315 pruebas** en Windows con el paquete instalado; 16 quedaron omitidas por extras opcionales. Las nuevas cubren `GET /health` público sin clave ni token, el sondeo pasivo que no reinicia la inactividad, el apagado del servidor embebido por inactividad con reapertura en el mismo puerto, el arranque único del panel con reutilización de puerto, token e instancia, la caída a un puerto libre cuando el guardado está ocupado y el error de puerto fijo explícito sin imprimir la clave.
+- `demiurge panel-serve --idle-timeout 0.5 --port 0` arrancó, respondió y se detuvo solo: **1,76 s** contando el arranque del intérprete. El estado efímero desapareció al cerrar y el candado quedó libre; el segundo `ensure` reutilizó el mismo puerto, token e instancia con `reused=True`.
+- El panel real abrió en `/` con **8 fichas** y en `/panel` con el orbe y el registro de actividad: **100/100** en accesibilidad, buenas prácticas y SEO, **0 errores de consola** y **0 desbordes**. Tras detener el proceso del panel, el botón **Actualizar** mostró el aviso de inactividad y la dirección para volver a abrirlo.
+- El formulario del MCP y el panel de práctica comparten ahora un único proceso local y una sola dirección guardada. `open-ui` y `start` despiertan el panel y terminan; `remote`/`serve` siguen siendo explícitos y no se apagan por inactividad.
+- No se añadieron dependencias, fuentes externas ni imágenes. Las pruebas de subproceso usan una carpeta temporal del repositorio.
 
 ## Evidencia por versión y reanudación en 0.1.0-beta.19
 
@@ -34,7 +34,7 @@ Quedan por probar el flujo conversacional con cuentas reales de Claude Desktop, 
 ## Memoria por carpeta en 0.1.0-beta.16
 
 - Pasaron **85 pruebas**. Se verificó que la instalación por carpeta vincula flujos y memoria sin pedir un nombre de proyecto. Dos carpetas con el mismo nombre mantuvieron flujos distintos. El adaptador descartó eventos ambiguos, pendientes, remotos, repetidos y de otra carpeta. La prueba bloqueó la lectura de archivos y la enumeración de directorios durante la captura.
-- El ejemplo ejecutó pruebas de integración de `unittest` en dos proyectos de prueba y entregó sus salidas al adaptador con eventos controlados. Se recuperaron un resultado aprobado y un fallo por MCP desde memorias separadas. La reposición de la misma llamada dejó un solo episodio por proyecto. La instalación repetida conservó las entradas preexistentes. También se ejecutó el comando generado para los hooks a través de PowerShell con una ruta que contiene espacios.
+- El ejemplo ejecutó pruebas reales de `unittest` en dos proyectos de prueba y entregó sus salidas al adaptador con eventos controlados. Se recuperaron un resultado aprobado y un fallo por MCP desde memorias separadas. La reposición de la misma llamada dejó un solo episodio por proyecto. La instalación repetida conservó las entradas preexistentes. También se ejecutó el comando generado para los hooks a través de PowerShell con una ruta que contiene espacios.
 - Dos compilaciones del MCPB dieron el mismo SHA-256. El manifiesto pasó el validador. La entrada del paquete reprodujo los dos proyectos con UV y arrancó también con el selector vacío, en modo general. La ruta fija contiene beta.16 y se conservó beta.15.
 
 La aparición del selector en la interfaz de Claude Desktop y la ejecución de los hooks por el cliente Codex en una sesión real quedan pendientes de verificar. [Instalación y alcance por cliente](memoria-por-proyecto.md)
@@ -123,4 +123,4 @@ Prueba manual reportada por el usuario en Windows con **Claude Desktop, Claude F
 
 El usuario confirmó que el alta real de **AMD Token Lab** quedó conectada en el panel de la beta.6.
 
-Los proveedores remotos se prueban desde el asistente con el plan, modelo y permisos de cada usuario. El piloto de ahorro en Codex y Claude Code requiere sesiones reales y tareas verificadas. Las capturas simuladas permiten comprobar el cálculo, la integración y el formato del informe. El flujo de GitHub Actions queda preparado para Windows, macOS y Linux cuando publiques el repositorio. [Recorrido después de la entrega](publicar.md)
+Los proveedores remotos se prueban desde el asistente con el plan, modelo y permisos de cada usuario. El piloto de ahorro en Codex y Claude Code requiere sesiones reales y tareas verificadas. Las capturas simuladas permiten comprobar el cálculo, la integración y el formato del informe. El flujo de GitHub Actions queda preparado para Windows, macOS y Linux cuando publiques el repositorio. [Publicar una versión](publicar.md)

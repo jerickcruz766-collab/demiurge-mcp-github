@@ -112,7 +112,7 @@ Ollama y modelos descargados en el equipo. No hay sesión de consumo ni un terce
 
 ## Puentes web (no conformes)
 
-Los siguientes proyectos son técnicamente interesantes y están documentados en [politicas-proveedores.md](politicas-proveedores.md), pero todos conducen una sesión web de consumo. Por eso **no se integran** en Demiurge: no se incorporan como dependencia, no se arrancan desde el producto, no se ofrecen en el alta y no se usan como destino de inferencia en ninguna ruta soportada.
+Los siguientes proyectos son técnicamente interesantes y están documentados en la investigación interna de puentes web, pero todos conducen una sesión web de consumo. Por eso **no se integran** en Demiurge: no se incorporan como dependencia, no se arrancan desde el producto, no se ofrecen en el alta y no se usan como destino de inferencia en ninguna ruta soportada.
 
 | Puente | Qué conduce | Cláusula que lo excluye | Estado |
 | --- | --- | --- | --- |
@@ -167,4 +167,4 @@ Los siguientes proyectos son técnicamente interesantes y están documentados en
 
 Google sirvió la versión de país México; el texto citado es el de esa versión. Las fechas de vigencia pueden cambiar sin que cambie la URL: vuelve a comprobarlas antes de un release.
 
-Este documento no es asesoría legal. Si una cláusula es ambigua para un caso concreto, la decisión por defecto de Demiurge es **no integrar la vía web** y usar API oficial, conector oficial o modelo local. Documentos relacionados: [integracion-proveedores-conforme.md](integracion-proveedores-conforme.md), [politicas-proveedores.md](politicas-proveedores.md) y [planes-y-clientes.md](planes-y-clientes.md).
+Este documento no es asesoría legal. Si una cláusula es ambigua para un caso concreto, la decisión por defecto de Demiurge es **no integrar la vía web** y usar API oficial, conector oficial o modelo local. Documentos relacionados: [integracion-proveedores-conforme.md](integracion-proveedores-conforme.md) y [planes-y-clientes.md](planes-y-clientes.md).

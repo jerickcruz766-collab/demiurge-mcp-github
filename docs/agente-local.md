@@ -59,3 +59,7 @@ Abre una sesión de Codex en esa carpeta y pide **«Usa `demiurge_plan_review` y
 | [gpt-oss](https://github.com/openai/gpt-oss) · Apache 2.0 | `gpt-oss-20b` es un candidato para inferencia sin API de pago en equipos compatibles. La viabilidad depende de la memoria y el rendimiento del equipo. |
 
 La beta implementa estas comprobaciones con código propio y la biblioteca estándar de Python. La API pública de Agents de OpenAI ofrece su propio mecanismo de subagentes. Esta integración de Demiurge usa MCP local y no requiere acceso a Dot ni a esa API. La vista previa de ChatGPT mantiene el recorrido de guía y práctica. El modo que accede a la carpeta se ofrece a través del cliente MCP local. [Subagentes de Agents API](https://developers.openai.com/api/docs/guides/agents-api/multi-agent) · [Clientes de Demiurge](clientes.md)
+
+## Subagente sin modelo local
+
+Demiurge puede preparar el plan, el borrador inicial y las comprobaciones sin usar un modelo local. El agente del cliente aporta el contenido y Demiurge valida, escribe y emite un recibo. Consulta [subagente-sin-modelo.md](subagente-sin-modelo.md).

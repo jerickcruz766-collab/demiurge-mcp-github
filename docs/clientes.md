@@ -15,6 +15,8 @@ Instala Demiurge o abre `Abrir_Demiurge.cmd` y conecta un proveedor en el panel.
 
 `mcp-config --out` escribe un archivo nuevo. Si el cliente ya tiene configuración, integra el bloque correspondiente y conserva las otras entradas. Las configuraciones generadas lanzan la instalación local y contienen la ruta del intérprete.
 
+El catálogo completo son 34 herramientas. Si el cliente envía el esquema de todas en cada turno, puedes arrancar con el perfil `core` (26) o `minimal` (20) mediante `DEMIURGE_TOOL_PROFILE`. [Perfil de herramientas](perfil-herramientas.md)
+
 ## Codex en Windows
 
 Desde la carpeta de Demiurge:
@@ -58,13 +60,15 @@ El acceso a claves, la delegación real y la continuidad de tareas desde la web 
 3. Abre un chat normal y comprueba que aparece **Demiurge** en **+ → Conectores**.
 4. Escribe «Practiquemos con Demiurge sin clave. Simula que un proveedor avisa que agotó su cuota». El ensayo debe indicar cero solicitudes reales.
 
-Para conectar APIs, escribe «Abre la configuración de Demiurge». La herramienta `open_setup` abre una ventana independiente del navegador, con el nombre **Demiurge · Configuración local**. Elige el proveedor y pulsa **Conectar y probar** tras pegar la clave. Vuelve al chat cuando veas **Conectado**. Tus claves guardadas aparecen como conexiones activas y se reutilizan en el mismo equipo.
+Para conectar APIs, escribe «Abre la configuración de Demiurge». La herramienta `open_setup` abre el panel local en una ventana independiente del navegador, con el nombre **Demiurge · Configuración local**. Elige el proveedor y pulsa **Conectar y probar** tras pegar la clave. Vuelve al chat cuando veas **Conectado**. Tus claves guardadas aparecen como conexiones activas y se reutilizan en el mismo equipo.
 
-Desde una terminal puedes usar el acceso fijo: `demiurge open-ui` (o `demiurge open-ui --port 8787`) abre el formulario en una **dirección estable y guardada** que se reutiliza en las siguientes veces. La dirección queda escrita en la consola. Si ya había una ventana de este equipo, se abre la misma URL en lugar de un puerto nuevo; así es fácil volver a ella desde el historial o un favorito.
+El panel vive en su propio proceso local, no dentro del proceso MCP. Por eso sigue disponible aunque cierres el chat o el cliente, se comparte entre Claude, Codex, OpenCode y el acceso directo, y se detiene tras 20 minutos sin actividad real. La siguiente petición de `open_setup`, `open-ui` o el acceso directo lo enciende de nuevo en la misma dirección guardada.
 
-El cliente MCP de escritorio inicia y detiene automáticamente su proceso local al abrir o cerrar el cliente. El formulario permanece disponible mientras esa conexión MCP siga activa. Si cierras la ventana, vuelve a pedir «Abre la configuración de Demiurge» para abrirla de nuevo. El botón **Copiar enlace de esta sesión** crea una dirección válida durante esta conexión; no la uses después de cerrar el cliente. Si ya tienes AMD conectado, puedes cambiar entre uso directo y respaldo con **Guardar preferencia de respaldo** sin pegar la clave otra vez.
+Desde una terminal puedes usar el acceso fijo: `demiurge open-ui` (o `demiurge open-ui --port 8787`) abre el panel en una **dirección estable y guardada** que se reutiliza en las siguientes veces. El comando termina en cuanto deja el panel en segundo plano; la dirección queda escrita en la consola. Si ya había un panel de este equipo, se abre la misma URL en lugar de un puerto nuevo; así es fácil volver a ella desde el historial o un favorito.
 
-Para el recorrido independiente del cliente, ejecuta `Abrir_Demiurge.cmd`: instala o reutiliza el entorno local y abre el panel. Al volver a ejecutarlo tras actualizar el repositorio, comprueba los archivos instalados y solo reinstala si cambió el código, la versión o faltan dependencias. Ese panel se detiene tras 20 minutos sin actividad. La conexión de proveedor se guarda en el almacén local del equipo.
+La conexión de proveedor se guarda en el almacén local del equipo. El panel se detiene tras 20 minutos sin peticiones reales. El sondeo de estado del panel no cuenta como actividad. Si el panel se detuvo, el navegador explica cómo volver a abrirlo y la siguiente llamada lo despierta en la misma dirección. El botón **Copiar enlace de esta sesión** crea una dirección válida mientras el panel siga activo; no la uses después de que se detenga. Si ya tienes AMD conectado, puedes cambiar entre uso directo y respaldo con **Guardar preferencia de respaldo** sin pegar la clave otra vez.
+
+Para el recorrido independiente del cliente, ejecuta `Abrir_Demiurge.cmd`: instala o reutiliza el entorno local y abre el panel. Al volver a ejecutarlo tras actualizar el repositorio, comprueba los archivos instalados y solo reinstala si cambió el código, la versión o faltan dependencias. El panel queda en segundo plano y se detiene tras 20 minutos sin actividad; vuelve a abrir el acceso para despertarlo. La conexión de proveedor se guarda en el almacén local del equipo.
 
 ### Modelos de NVIDIA y AMD
 

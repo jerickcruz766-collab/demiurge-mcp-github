@@ -230,11 +230,18 @@ def parser() -> argparse.ArgumentParser:
     dashboard.add_argument("--port", type=automatic_port, default=0, help="Puerto local. El 0 elige uno libre.")
     dashboard.set_defaults(handler=dashboard_command)
     setup_ui = commands.add_parser(
-        "open-ui", help="Abre el formulario local de claves en una URL fija y guardada",
+        "open-ui", help="Abre el panel local de Demiurge en su URL estable",
     )
     setup_ui.add_argument("--port", type=automatic_port, default=0,
                           help="Puerto local fijo. El 0 reutiliza el guardado y, si falta, elige uno libre.")
     setup_ui.set_defaults(handler=open_ui_command)
+    panel = commands.add_parser("panel-serve", help=argparse.SUPPRESS)
+    panel.add_argument("--port", type=automatic_port, default=0)
+    panel.add_argument("--idle-timeout", type=positive_timeout, default=1200.0)
+    panel.add_argument("--setup-only", action="store_true", help=argparse.SUPPRESS)
+    panel.add_argument("--open", action="store_true", help=argparse.SUPPRESS)
+    panel.add_argument("--strict-port", action="store_true", help=argparse.SUPPRESS)
+    panel.set_defaults(handler=panel_serve_command)
     guide_web = commands.add_parser("guide-web", help="Genera la página de alta con enlaces oficiales")
     guide_web.add_argument("--out", type=Path, default=Path("activa-tus-apis.html"))
     guide_web.set_defaults(handler=guide_web_command)
@@ -279,6 +286,16 @@ def port_number(value: str) -> int:
 
 def automatic_port(value: str) -> int:
     return 0 if value == "0" else port_number(value)
+
+
+def positive_timeout(value: str) -> float:
+    try:
+        timeout = float(value)
+    except ValueError:
+        timeout = 0.0
+    if not 0 < timeout <= 7 * 24 * 60 * 60 or timeout != timeout:
+        raise argparse.ArgumentTypeError("elige un tiempo positivo en segundos")
+    return timeout
 
 
 def status(args) -> None:
@@ -437,6 +454,13 @@ def open_ui_command(args) -> None:
     from .proxy import serve_setup_window
 
     serve_setup_window(args.port)
+
+
+def panel_serve_command(args) -> None:
+    from .proxy import serve_panel_process
+
+    serve_panel_process(args.port, idle_timeout=args.idle_timeout, setup_only=args.setup_only,
+                        open_browser=args.open, strict_port=args.strict_port)
 
 
 def guide_web_command(args) -> None:

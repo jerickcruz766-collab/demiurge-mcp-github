@@ -1,4 +1,4 @@
-"""Self-improvement loop: proposer -> executor -> deterministic gate (spec 002, P1).
+"""Self-improvement loop: proposer -> executor -> deterministic gate.
 
 The loop never deploys a candidate the gate rejected. The proposer is symbolic by default (pure
 stdlib, no network): it mutates a JSON artifact using the verbatim failures left by the gate, as

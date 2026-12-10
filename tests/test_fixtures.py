@@ -1,4 +1,4 @@
-"""Tests for the fixture registry, holdout split and deterministic scoring (spec 002, T102)."""
+"""Tests for the fixture registry, holdout split and deterministic scoring."""
 
 import json
 import tempfile

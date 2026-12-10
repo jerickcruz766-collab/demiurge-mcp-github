@@ -2,8 +2,6 @@
 
 Desde la beta.14 Demiurge puede generar reglas de diagnóstico y contrastar hipótesis nuevas fuera del catálogo inicial. [Descubrimiento](descubrimiento.md)
 
-En beta.20, `learning_evidence` muestra qué flujos locales sustentan cada estrategia, su recompensa y regresiones. La herramienta devuelve referencias a los flujos, no el texto original de la evidencia. Revisa el flujo con `development_workflow` antes de tratar una asociación como causa o hecho general.
-
 ## De dónde viene la idea
 
 Behrouz, Razaviyayn, Zhong y Mirrokni presentaron **Nested Learning** en NeurIPS 2025. Su propuesta describe una red como varios problemas de optimización relacionados. Cada uno observa un flujo de información y se actualiza a su propio ritmo. Por ejemplo, la atención puede reaccionar a un nuevo token mientras otras partes de la red conservan información aprendida durante el entrenamiento. Los autores también interpretan la memoria de optimizadores como Adam como una forma de comprimir gradientes anteriores. [Artículo de NeurIPS](https://proceedings.neurips.cc/paper_files/paper/2025/hash/4309616aaed8e848009bc4a7ef73b493-Abstract-Conference.html) · [Artículo completo, secciones 3, 4 y 7](https://arxiv.org/html/2512.24695v1)
@@ -57,7 +55,7 @@ Puedes decir «Muéstrame qué aprendió Demiurge sobre `mi-web`» o pedir «Pau
 
 ## Comprobar una mejora
 
-Desde la raíz, con el paquete de desarrollo instalado:
+Desde la raíz, con el paquete instalado:
 
 ```powershell
 .\.venv\Scripts\python.exe -X utf8 examples/nested_learning_replay.py

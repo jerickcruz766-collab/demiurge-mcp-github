@@ -13,12 +13,12 @@ from demiurge.workflow import (
 )
 
 
-class TestT003T004(unittest.IsolatedAsyncioTestCase):
-    """Tests for T003 (send_delegation) and T004 (advice recovery and verify)."""
+class AssistedDelegationTests(unittest.IsolatedAsyncioTestCase):
+    """Tests for send_delegation, advice recovery and verify."""
 
     def setUp(self):
         # Use a permanent directory to avoid temp file permission issues
-        self.test_dir = Path("test_t003_t004_run")
+        self.test_dir = Path("test_assisted_delegation_run")
         if self.test_dir.exists():
             shutil.rmtree(self.test_dir)
         self.test_dir.mkdir()
@@ -75,7 +75,7 @@ class TestT003T004(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.count_provider_attempts("nvidia"), 0)
 
     async def test_send_delegation_simulated_provider(self):
-        """T003: Send delegation with simulated provider validates approval, revision, and single request."""
+        """Send delegation with simulated provider validates approval, revision, and single request."""
         token = await self.get_confirmation_token(self.revision)
         attempts_before = self.count_provider_attempts("proveedor-a")
 
@@ -101,7 +101,7 @@ class TestT003T004(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(attempts_after, attempts_before + 1)
 
     async def test_send_delegation_idempotent_exact_repeat(self):
-        """T003: Exact repeat of same confirmation returns stored result with zero additional provider calls."""
+        """Exact repeat of same confirmation returns stored result with zero additional provider calls."""
         token = await self.get_confirmation_token(self.revision)
 
         # First send
@@ -136,7 +136,7 @@ class TestT003T004(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(attempts_after_repeat, attempts_after_first, "Idempotent repeat must not call provider")
 
     async def test_send_delegation_invalid_token(self):
-        """T003: Invalid confirmation token is rejected before provider call."""
+        """Invalid confirmation token is rejected before provider call."""
         token = await self.get_confirmation_token(self.revision)
         invalid_token = token[:-1] + ("a" if token[-1] != "a" else "b")
         attempts_before = self.count_provider_attempts("proveedor-a")
@@ -156,7 +156,7 @@ class TestT003T004(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(attempts_after, attempts_before)
 
     async def test_send_delegation_obsolete_revision(self):
-        """T003: Obsolete revision is rejected before provider call."""
+        """Obsolete revision is rejected before provider call."""
         token = await self.get_confirmation_token(self.revision)
 
         # First send advances revision
@@ -191,7 +191,7 @@ class TestT003T004(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(attempts_after_retry, attempts_after_first)
 
     async def test_send_delegation_modified_scope_rejected(self):
-        """T003: Modified evidence (scope) with same token is rejected - token won't match."""
+        """Modified evidence (scope) with same token is rejected - token won't match."""
         token = await self.get_confirmation_token(self.revision)
         attempts_before = self.count_provider_attempts("proveedor-a")
 
@@ -210,7 +210,7 @@ class TestT003T004(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(attempts_after, attempts_before)
 
     async def test_send_delegation_concurrent_calls_single_provider_call(self):
-        """T003: Two simultaneous calls with same confirmation - provider called exactly once."""
+        """Two simultaneous calls with same confirmation - provider called exactly once."""
         token = await self.get_confirmation_token(self.revision)
         attempts_before = self.count_provider_attempts("proveedor-a")
 
@@ -243,7 +243,7 @@ class TestT003T004(unittest.IsolatedAsyncioTestCase):
             "Exactly one provider call should be made for concurrent requests with same confirmation")
 
     async def test_advice_recoverable_in_new_process(self):
-        """T004: Delegation advice is recoverable in another process (new Ledger instance)."""
+        """Delegation advice is recoverable in another process (new Ledger instance)."""
         token = await self.get_confirmation_token(self.revision)
 
         await self.server.call_tool("send_delegation", {
@@ -270,7 +270,7 @@ class TestT003T004(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Prueba propuesta", advice["proposed_test"])
 
     async def test_verify_requires_observed_evidence(self):
-        """T004: Verify operation requires observed evidence, advice alone is not enough."""
+        """Verify operation requires observed evidence, advice alone is not enough."""
         token = await self.get_confirmation_token(self.revision)
 
         await self.server.call_tool("send_delegation", {
@@ -309,7 +309,7 @@ class TestT003T004(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(verify_result3["revision"], verify_result["revision"])
 
     async def test_advice_recoverable_in_second_mcp_process(self):
-        """T004: Delegation advice is recoverable in a true second MCP process (subprocess)."""
+        """Delegation advice is recoverable in a true second MCP process (subprocess)."""
         token = await self.get_confirmation_token(self.revision)
 
         result = await self.server.call_tool("send_delegation", {
@@ -377,7 +377,7 @@ asyncio.run(main())
         self.assertIn("Prueba propuesta", advice["proposed_test"])
 
     async def test_quota_fallback_preserves_local_guidance(self):
-        """T003: When quota is exhausted, local guidance still works."""
+        """When quota is exhausted, local guidance still works."""
         # Fill up local quota
         for _ in range(5):  # REMOTE_RPM = 5
             self.ledger.reserve("ollama", remote=True)

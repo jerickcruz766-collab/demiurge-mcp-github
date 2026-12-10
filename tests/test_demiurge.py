@@ -156,7 +156,9 @@ run()
                          "research_method", "discover_checks",
                          "brain_memory", "workspace_context", "agent_check", "continue_from_capsule", "agent_export",
                          "acceptance_check", "drift_score", "drift_escalate", "drift_report",
-                         "swarm_create", "swarm_post", "swarm_status", "swarm_step"},
+                         "swarm_create", "swarm_post", "swarm_status", "swarm_step",
+                         "subagent_prepare", "subagent_submit", "subagent_status",
+                         "subagent_cancel", "subagent_undo", "project_profile"},
                     )
                     plan = await session.call_tool("development_guide", {
                         "goal": "Haz una página web con base de datos",

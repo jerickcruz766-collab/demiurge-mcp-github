@@ -8,7 +8,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .client import ProviderError, Reply, TOKEN_LAB_RETRY_MIN_WAIT, TOKEN_LAB_RETRY_STATUSES, retry_after_seconds
@@ -174,6 +174,31 @@ class Ledger:
                     detail TEXT NOT NULL, created REAL NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS swarm_steps_board ON swarm_steps(board_id, id);
+                CREATE TABLE IF NOT EXISTS subagent_runs (
+                    run_id TEXT PRIMARY KEY,
+                    project TEXT NOT NULL,
+                    goal TEXT NOT NULL,
+                    task_type TEXT NOT NULL,
+                    plan TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    draft TEXT NOT NULL DEFAULT '{}',
+                    submission_digest TEXT NOT NULL DEFAULT '',
+                    files_meta TEXT NOT NULL DEFAULT '{}',
+                    checks TEXT NOT NULL DEFAULT '[]',
+                    snapshots TEXT NOT NULL DEFAULT '{}',
+                    receipt TEXT,
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS subagent_runs_project
+                    ON subagent_runs(project, updated_at);
+                CREATE TABLE IF NOT EXISTS project_profiles (
+                    project TEXT PRIMARY KEY,
+                    digest TEXT NOT NULL,
+                    profile TEXT NOT NULL,
+                    updated REAL NOT NULL
+                );
             """)
 
     @contextmanager
@@ -406,7 +431,78 @@ class Ledger:
             ],
         }
 
-    # -- Self-improvement gate, fixtures, budget and drift audit (spec 002) -----
+    def activity(self, days: int = 7) -> dict:
+        """Summarize the local attempt registry for the activity panel."""
+        days = max(1, min(30, int(days)))
+        today = datetime.now(timezone.utc).date()
+        start = today - timedelta(days=days - 1)
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT day_utc, provider, COUNT(*), SUM(outcome='ok'), SUM(outcome='error'),
+                       SUM(outcome='pending'), SUM(input_tokens), SUM(output_tokens)
+                FROM attempts WHERE day_utc >= ?
+                GROUP BY day_utc, provider ORDER BY day_utc, provider
+            """, (start.isoformat(),)).fetchall()
+            recent = db.execute("""
+                SELECT provider, started, outcome, input_tokens, output_tokens
+                FROM attempts WHERE day_utc >= ? ORDER BY started DESC LIMIT 60
+            """, (start.isoformat(),)).fetchall()
+            paused = db.execute(
+                "SELECT COUNT(*) FROM cooldowns WHERE retry_at > ?", (time.time(),)
+            ).fetchone()[0]
+            context = {
+                "checkpoints": db.execute("SELECT COUNT(*) FROM work_checkpoints").fetchone()[0],
+                "workflows": db.execute("SELECT COUNT(DISTINCT name) FROM project_workflows").fetchone()[0],
+                "subagents": db.execute("SELECT COUNT(*) FROM subagent_runs").fetchone()[0],
+                "checks": db.execute("SELECT COUNT(*) FROM workspace_test_events").fetchone()[0],
+            }
+        series = {
+            (start + timedelta(days=index)).isoformat(): {
+                "day": (start + timedelta(days=index)).isoformat(),
+                "attempts": 0, "ok": 0, "failed": 0, "pending": 0,
+                "input_tokens": 0, "output_tokens": 0,
+            }
+            for index in range(days)
+        }
+        providers: dict[str, dict] = {}
+        for day, provider, attempts, ok, failed, pending, input_tokens, output_tokens in rows:
+            counts = {
+                "attempts": attempts, "ok": ok, "failed": failed, "pending": pending,
+                "input_tokens": input_tokens, "output_tokens": output_tokens,
+            }
+            series[day] = {
+                **series[day],
+                **{key: series[day][key] + (value or 0) for key, value in counts.items()},
+            }
+            entry = providers.setdefault(provider, {
+                "provider": provider, "attempts": 0, "ok": 0, "failed": 0, "pending": 0,
+                "input_tokens": 0, "output_tokens": 0,
+            })
+            for key, value in counts.items():
+                entry[key] += value or 0
+        ordered = [series[(start + timedelta(days=index)).isoformat()] for index in range(days)]
+        totals = {
+            key: sum(item[key] for item in ordered)
+            for key in ("attempts", "ok", "failed", "pending", "input_tokens", "output_tokens")
+        }
+        return {
+            "days": days,
+            "start": start.isoformat(),
+            "end": today.isoformat(),
+            "series": ordered,
+            "providers": sorted(providers.values(), key=lambda item: (-item["attempts"], item["provider"])),
+            "totals": totals,
+            "today": series[today.isoformat()],
+            "paused": paused,
+            "context": context,
+            "recent": [
+                {"provider": provider, "started": datetime.fromtimestamp(started, timezone.utc).isoformat(),
+                 "outcome": outcome, "input_tokens": input_tokens, "output_tokens": output_tokens}
+                for provider, started, outcome, input_tokens, output_tokens in recent
+            ],
+        }
+
+    # -- Self-improvement gate, fixtures, budget and drift audit --------------
 
     def save_self_improve_artifact(self, project: str, kind: str, digest: str,
                                    payload: dict, parent_digest: str | None = None) -> None:
@@ -516,7 +612,7 @@ class Ledger:
                  "signals": json.loads(signals), "created": created}
                 for step, score, threshold, escalated, signals, created in rows]
 
-    # -- Swarm neuronal (spec 003) --------------------------------------------
+    # -- Swarm neuronal -------------------------------------------------------
 
     def save_swarm_board(self, project: str, board_id: str, goal: str, state: dict) -> None:
         """Persist the whole board state and its neurons in one transaction."""
@@ -583,6 +679,79 @@ class Ledger:
         return [{"turn": turn, "decision": decision, "score": score, "stop_reason": stop_reason,
                  "external_requests": external_requests, "detail": json.loads(detail), "created": created}
                 for turn, decision, score, stop_reason, external_requests, detail, created in rows]
+
+
+    def save_subagent_run(self, run: dict) -> None:
+        """Persist one subagent run without exposing draft contents in list queries."""
+        payload = (
+            run["run_id"], run["project"], run["goal"], run["task_type"],
+            json.dumps(run["plan"], ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            run["status"],
+            json.dumps(run.get("draft", {}), ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            run.get("submission_digest", ""),
+            json.dumps(run.get("files_meta", {}), ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            json.dumps(run.get("checks", []), ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            json.dumps(run.get("snapshots", {}), ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            json.dumps(run["receipt"], ensure_ascii=False, sort_keys=True, separators=(",", ":")) if run.get("receipt") else None,
+            int(run.get("attempts", 0)), run["created_at"], run["updated_at"],
+        )
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO subagent_runs
+                    (run_id, project, goal, task_type, plan, status, draft, submission_digest,
+                     files_meta, checks, snapshots, receipt, attempts, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(run_id) DO UPDATE SET
+                    project=excluded.project, goal=excluded.goal, task_type=excluded.task_type,
+                    plan=excluded.plan, status=excluded.status, draft=excluded.draft,
+                    submission_digest=excluded.submission_digest, files_meta=excluded.files_meta,
+                    checks=excluded.checks, snapshots=excluded.snapshots, receipt=excluded.receipt,
+                    attempts=excluded.attempts, updated_at=excluded.updated_at
+            """, payload)
+
+    def load_subagent_run(self, run_id: str) -> dict | None:
+        with self.connect() as db:
+            row = db.execute("""
+                SELECT run_id, project, goal, task_type, plan, status, draft, submission_digest,
+                       files_meta, checks, snapshots, receipt, attempts, created_at, updated_at
+                FROM subagent_runs WHERE run_id=?
+            """, (run_id,)).fetchone()
+        if row is None:
+            return None
+        return {
+            "run_id": row[0], "project": row[1], "goal": row[2], "task_type": row[3],
+            "plan": json.loads(row[4]), "status": row[5], "draft": json.loads(row[6]),
+            "submission_digest": row[7], "files_meta": json.loads(row[8]),
+            "checks": json.loads(row[9]), "snapshots": json.loads(row[10]),
+            "receipt": json.loads(row[11]) if row[11] else None, "attempts": row[12],
+            "created_at": row[13], "updated_at": row[14],
+        }
+
+    def subagent_runs(self, project: str, limit: int = 20) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT run_id, status, goal, task_type, attempts, updated_at
+                FROM subagent_runs WHERE project=? ORDER BY updated_at DESC LIMIT ?
+            """, (project, limit)).fetchall()
+        return [{"run_id": run_id, "status": status, "goal": goal, "task_type": task_type,
+                 "attempts": attempts, "updated_at": updated_at}
+                for run_id, status, goal, task_type, attempts, updated_at in rows]
+
+    def save_project_profile(self, project: str, digest: str, profile: dict, updated: float) -> None:
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO project_profiles (project, digest, profile, updated)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(project) DO UPDATE SET
+                    digest=excluded.digest, profile=excluded.profile, updated=excluded.updated
+            """, (project, digest, json.dumps(profile, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+                  float(updated)))
+
+    def load_project_profile(self, project: str) -> dict | None:
+        with self.connect() as db:
+            row = db.execute("SELECT digest, profile, updated FROM project_profiles WHERE project=?",
+                             (project,)).fetchone()
+        return {"digest": row[0], "profile": json.loads(row[1]), "updated": row[2]} if row else None
 
 
 def _swarm_digest(state: dict) -> str:

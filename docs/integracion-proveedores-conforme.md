@@ -13,7 +13,7 @@
 | **Gemini** | • **Gemini Apps con Extensions / Connected Apps oficiales** (Google AI Studio)<br>• **Gemini API** (free tier en AI Studio) | Se usa la API de AI Studio con clave propia; no se accede a Gemini Web de forma automatizada. |
 | **Meta Muse** | • **Solo interfaz oficial** (muse.ai, cuenta propia)<br>• **Sin API pública** | **NO se integra.** No hay API y automatizar su web está prohibido por los Meta Terms (acceso automatizado sin permiso y proxeo de tokens). |
 | **NVIDIA** | • **APIs OpenAI-compatibles** (NVIDIA Build, NIM) | Ya usadas en el catálogo (`nvidia` provider). Acceso mediante clave propia. |
-| **un proveedor externo / AMD** | • **APIs OpenAI-compatibles** (un proveedor externo Token Lab, AMD Token Lab) | Ya usadas en el catálogo (`amd` provider). Acceso mediante clave propia. |
+| **AMD** | **AMD Token Lab**, endpoint oficial | Ya está en el catálogo (`amd` provider). Acceso mediante clave propia. |
 
 > **Nota:** Todas las vías que requieren conducir una sesión de navegador (ChatGPT Web, Claude Web, Gemini Web, Meta Muse) **violan los Terms** de su plataforma. Demiurge las documenta como **no integrables** y no las activa como destino de inferencia. Ningún puente externo de web (Agentify, Muse-Chat-MCP, Gemini-Nexus, codex-chatgpt-web) se integra como proveedor.
 

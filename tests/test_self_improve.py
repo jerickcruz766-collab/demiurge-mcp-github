@@ -1,4 +1,4 @@
-"""Tests for the self-improvement loop (spec 002, P1): proposer -> executor -> gate."""
+"""Tests for the self-improvement loop: proposer -> executor -> gate."""
 
 import tempfile
 import unittest

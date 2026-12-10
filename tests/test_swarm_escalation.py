@@ -1,4 +1,4 @@
-"""Tests for the optional swarm escalation (spec 003, T206)."""
+"""Tests for the optional swarm escalation."""
 
 import unittest
 

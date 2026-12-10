@@ -1,4 +1,4 @@
-"""Shim IA³ ligero en NumPy puro para la fase 2 de auto-mejora (spec 002, T110).
+"""Shim IA³ ligero en NumPy puro para el adaptador opcional de auto-mejora.
 
 Los pesos base **nunca** se modifican: un adaptador es solo un vector de escala por capa
 (nombre → vector), inicializado a 1.0, que se guarda como sidecar JSON y se aplica en inferencia.

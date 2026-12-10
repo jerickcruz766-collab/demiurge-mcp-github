@@ -31,9 +31,13 @@ Para Python, instala el extra `verify` antes de ejecutar el ejemplo. Para C++, c
 
 ## MCP por HTTP en la misma máquina
 
-Con la variable de la clave local definida, `demiurge remote --port 8000` abre MCP Streamable HTTP en `http://127.0.0.1:8000/mcp`. Usa la clave como bearer token. El transporte stdio sigue disponible para los clientes de escritorio.
+Con la variable de la clave local definida, `demiurge remote --port 8000` abre MCP Streamable HTTP en `http://127.0.0.1:8000/mcp`. Usa la clave como bearer token. El transporte stdio sigue disponible para los clientes de escritorio. Este servidor es explícito y no se apaga por inactividad: queda en primer plano hasta que lo detengas.
 
-HTTP es opcional para clientes que solicitan una dirección. Si puedes introducir una dirección nueva, usa `demiurge remote --port 0` y copia la URL que muestra. Si pediste un puerto concreto y está ocupado, Demiurge avisa y termina para que puedas corregir la configuración. `serve` usa el mismo servidor local. Para Claude Desktop, la extensión se conecta por stdio y abre el formulario con un puerto libre.
+HTTP es opcional para clientes que solicitan una dirección. Si puedes introducir una dirección nueva, usa `demiurge remote --port 0` y copia la URL que muestra. Si pediste un puerto concreto y está ocupado, Demiurge avisa y termina para que puedas corregir la configuración. `serve` usa el mismo servidor local. Para Claude Desktop, la extensión se conecta por stdio y abre el panel con un puerto guardado.
+
+## Panel local bajo demanda
+
+`demiurge open-ui` y `demiurge start` ya no mantienen la terminal ocupada: comprueban si el panel está vivo, lo encienden en un proceso independiente si hace falta, abren el navegador y terminan. El panel usa una sola dirección guardada (`setup-port.txt`), un candado de instancia y un estado local efímero. Cualquier entrada —la herramienta `open_setup`, los comandos de terminal o el acceso directo— reutiliza el mismo panel. Se detiene tras 20 minutos sin actividad real; el sondeo de estado no reinicia ese plazo. Al volver a abrirlo, Demiurge lo enciende otra vez en la misma dirección. `GET /health` es público en loopback y solo identifica la aplicación, sin exponer la clave.
 
 ## Autorizar una imagen
 

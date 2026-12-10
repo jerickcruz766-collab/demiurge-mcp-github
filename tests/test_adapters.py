@@ -1,4 +1,4 @@
-"""Tests del adaptador IA³ opcional (spec 002, T110) y su gate en holdout.
+"""Tests del adaptador IA³ opcional y su gate en holdout.
 
 NumPy es opcional: si no está instalado, las pruebas del shim se marcan como skip y solo se
 verifica que el módulo importa y que el mensaje de instalación es claro.

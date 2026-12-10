@@ -1,4 +1,4 @@
-"""T005: Casos reproducibles para comparar flujo manual vs asistido.
+"""Casos reproducibles para comparar flujo manual vs asistido.
 
 Mide turnos, fallos, tiempo y tareas verificadas según docs/evaluacion.md.
 Usa el mismo punto de partida y la misma comprobación del resultado en ambas variantes.
@@ -35,11 +35,11 @@ class FlowMetrics:
             self.tokens_reported = {"input": 0, "output": 0}
 
 
-class TestT005Comparison(unittest.IsolatedAsyncioTestCase):
+class FlowEvaluationTests(unittest.IsolatedAsyncioTestCase):
     """Comparación de flujos manual vs asistido para la misma tarea."""
     
     def setUp(self):
-        self.test_dir = Path("test_t005_run")
+        self.test_dir = Path("test_flow_evaluation_run")
         if self.test_dir.exists():
             shutil.rmtree(self.test_dir)
         self.test_dir.mkdir()
@@ -272,14 +272,14 @@ class TestT005Comparison(unittest.IsolatedAsyncioTestCase):
         self.ledger = old_ledger
         
         # Resultados
-        print("\n=== T005 COMPARACIÓN FLUJO MANUAL vs ASISTIDO ===")
+        print("\n=== COMPARACIÓN FLUJO MANUAL vs ASISTIDO ===")
         print(f"MANUAL:      turns={manual.turns}, failures={manual.failures}, "
               f"time={manual.duration_seconds:.2f}s, verified={manual.tasks_verified}")
         print(f"ASISTIDO:    turns={assisted.turns}, failures={assisted.failures}, "
               f"time={assisted.duration_seconds:.2f}s, verified={assisted.tasks_verified}, "
               f"provider_calls={assisted.provider_calls}")
         
-        # Criterios de éxito T005
+        # Criterios de éxito
         self.assertEqual(manual.tasks_verified, assisted.tasks_verified, 
                         "Ambos flujos deben verificar las mismas tareas")
         self.assertLessEqual(assisted.turns, manual.turns,

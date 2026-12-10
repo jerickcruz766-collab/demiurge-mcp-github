@@ -1,4 +1,4 @@
-"""Tests for the self-improvement MCP tools (spec 002, T105)."""
+"""Tests for the self-improvement MCP tools."""
 
 import asyncio
 import tempfile

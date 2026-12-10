@@ -1,4 +1,4 @@
-"""Tests for the web MCP bridges added to the catalog (spec 002, T109).
+"""Tests for the web MCP bridges added to the catalog.
 
 The bridges are external processes we do not control. These tests only assert the
 catalog contract: the entries exist, they point at loopback, they stay out of the
@@ -17,7 +17,7 @@ from demiurge.client import ProviderError, Reply, ask, complete, select_model
 from demiurge.router import DELEGATION_ORDER
 from demiurge.web_ui import KEY_PROVIDERS, SIGNUP_PROVIDERS, connection_form
 
-# Providers that existed before T109. The bridge work must not remove or rename them.
+# Providers that existed before the bridge work. The bridge work must not remove or rename them.
 PREVIOUS_PROVIDERS = (
     "openrouter", "groq", "gemini", "nvidia", "amd", "ollama",
     "github", "opencode", "vertex", "openai",

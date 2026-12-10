@@ -2,6 +2,8 @@ import asyncio
 import http.client
 import json
 import os
+import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -22,9 +24,10 @@ from demiurge.catalog import PROVIDERS
 from demiurge.evaluation import compare_manifest
 from demiurge.integration import CLIENTS, client_config, pack_mcpb, prepare_work_plugin
 from demiurge.ledger import Ledger, Profile
+from demiurge.mcp_server import create_server
 from demiurge.media import authorize_image, inspect_image
-from demiurge.proxy import (Server, SetupWindow, browser_window_command, read_setup_port, run_auto,
-                            save_setup_port)
+from demiurge.proxy import (Server, SetupWindow, browser_window_command, ensure_panel_server, panel_is_locked,
+                            probe_panel, read_panel_state, read_setup_port, run_auto, save_setup_port)
 from demiurge.client import ProviderError, Reply, ask, groq_reset_when_empty
 from demiurge.rehearsal import simulate_route
 from demiurge.router import cross_review, request_with_retries, retry_token_lab
@@ -105,6 +108,19 @@ def start(test, server):
     return server
 
 
+def stop_panel(directory):
+    state = read_panel_state(directory)
+    if state is None:
+        return
+    try:
+        os.kill(state["pid"], signal.SIGTERM)
+    except OSError:
+        pass
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and probe_panel(state["port"], timeout=0.2) is not None:
+        time.sleep(0.1)
+
+
 class ProxyTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -147,14 +163,131 @@ class ProxyTests(unittest.TestCase):
         response = self.request("/v1/models")
         self.assertIn("demiurge/ollama", response.read().decode())
 
-    def test_signup_page_is_available_before_proxy_authentication(self):
+    def test_local_panel_serves_the_setup_page_before_authentication(self):
         response = self.request("/", authorized=False)
         self.assertEqual(response.status, 200)
         body = response.read().decode()
-        self.assertIn('id="practice"', body)
+        self.assertIn('id="setup-cards"', body)
+        self.assertIn('data-origin="panel"', body)
+        self.assertIn("data-panel-link", body)
+        self.assertIn('href="/panel"', body)
+        self.assertIn("Versión ", body)
+        self.assertNotIn('id="practice"', body)
         self.assertIn(PROVIDERS["nvidia"].site, body)
         self.assertIn(PROVIDERS["amd"].site, body)
+        self.assertIsNone(response.getheader("Set-Cookie"))
         self.assertEqual(self.ledger.status()["today"], [])
+
+    def test_practice_panel_keeps_its_page_and_local_key_gate(self):
+        response = self.request("/panel", authorized=False)
+        self.assertEqual(response.status, 200)
+        body = response.read().decode()
+        self.assertIn('id="practice"', body)
+        self.assertIn("Panel de Demiurge", body)
+        self.assertIn("data-panel-home", body)
+        self.assertIn('id="activity-orb"', body)
+        self.assertEqual(self.ledger.status()["today"], [])
+
+    def test_activity_panel_summarizes_real_attempts_and_context(self):
+        completed = self.ledger.reserve("ollama", False)
+        self.ledger.finish(completed, Reply("ok", 12, 8))
+        failed = self.ledger.reserve("ollama", False)
+        self.ledger.finish(failed, None)
+        response = self.request("/panel/activity")
+        self.assertEqual(response.status, 200)
+        data = json.loads(response.read())
+        self.assertEqual(data["totals"]["attempts"], 2)
+        self.assertEqual(data["totals"]["ok"], 1)
+        self.assertEqual(data["totals"]["failed"], 1)
+        self.assertEqual(data["totals"]["input_tokens"], 12)
+        self.assertEqual(data["totals"]["output_tokens"], 8)
+        self.assertEqual(data["providers"][0]["provider"], "ollama")
+        self.assertEqual(data["providers"][0]["name"], "Ollama")
+        self.assertEqual(data["days"], 7)
+        self.assertEqual(len(data["series"]), 7)
+        self.assertEqual(data["context"]["checkpoints"], 0)
+        self.assertEqual(self.request("/panel/activity", authorized=False).status, 401)
+
+    def test_health_is_public_and_does_not_touch_activity_or_expose_the_key(self):
+        with self.proxy._activity_lock:
+            self.proxy._last_activity = time.monotonic() - 120
+        response = self.request("/health", authorized=False)
+        self.assertEqual(response.status, 200)
+        data = json.loads(response.read())
+        self.assertEqual(data["app"], "demiurge-mcp")
+        self.assertEqual(data["pid"], os.getpid())
+        self.assertNotIn("token", data)
+        self.assertGreater(self.proxy.inactive_for(), 100)
+
+    def test_passive_polling_does_not_reset_the_idle_clock(self):
+        with self.proxy._activity_lock:
+            self.proxy._last_activity = time.monotonic() - 120
+        response = self.request("/panel/activity")
+        self.assertEqual(response.status, 200)
+        response.read()
+        self.assertGreater(self.proxy.inactive_for(), 100)
+        response = self.request("/")
+        self.assertEqual(response.status, 200)
+        response.read()
+        self.assertLess(self.proxy.inactive_for(), 5)
+        with self.proxy._activity_lock:
+            self.proxy._last_activity = time.monotonic() - 120
+        response = self.request("/setup/heartbeat")
+        self.assertEqual(response.status, 200)
+        response.read()
+        self.assertLess(self.proxy.inactive_for(), 5)
+
+    def test_ensure_panel_server_starts_once_and_reuses_the_live_panel(self):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, True)
+        self.addCleanup(stop_panel, directory)
+        with patch.dict(os.environ, {"DEMIURGE_HOME": str(directory)}), patch(
+            "demiurge.proxy.open_setup_window", return_value=True,
+        ) as browser:
+            first, opened = ensure_panel_server(directory, idle_timeout=30)
+            self.assertTrue(opened)
+            self.assertFalse(first.reused)
+            self.assertEqual(urlsplit(browser.call_args.args[0]).port, first.port)
+            health = probe_panel(first.port)
+            self.assertEqual(health["instance_id"], first.instance_id)
+            self.assertTrue(panel_is_locked(directory))
+            second, opened = ensure_panel_server(directory, idle_timeout=30)
+            self.assertTrue(opened)
+            self.assertTrue(second.reused)
+            self.assertEqual(second.port, first.port)
+            self.assertEqual(second.token, first.token)
+            self.assertEqual(second.instance_id, first.instance_id)
+
+    def test_ensure_panel_server_moves_away_from_a_taken_saved_port(self):
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory, True)
+        self.addCleanup(stop_panel, directory)
+        with socket.create_server(("127.0.0.1", 0)) as occupied:
+            taken = occupied.getsockname()[1]
+            save_setup_port(taken, directory)
+            with patch.dict(os.environ, {"DEMIURGE_HOME": str(directory)}), patch(
+                "demiurge.proxy.open_setup_window", return_value=True,
+            ):
+                endpoint, opened = ensure_panel_server(directory, idle_timeout=30)
+            self.assertTrue(opened)
+            self.assertNotEqual(endpoint.port, taken)
+            self.assertEqual(read_setup_port(directory), endpoint.port)
+            self.assertIsNotNone(probe_panel(endpoint.port))
+
+    def test_setup_window_stops_after_inactivity_and_reopens_on_the_same_port(self):
+        window = SetupWindow(self.ledger, idle_timeout=0.2)
+        self.addCleanup(window.close)
+        with patch("demiurge.proxy.open_setup_window", return_value=True) as browser:
+            self.assertTrue(window.open())
+            port = urlsplit(browser.call_args.args[0]).port
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline and window.server is not None:
+                time.sleep(0.05)
+            self.assertIsNone(window.server)
+            with socket.create_server(("127.0.0.1", port)):
+                pass
+            self.assertTrue(window.open())
+            self.assertEqual(urlsplit(browser.call_args.args[0]).port, port)
 
     def test_pasting_a_key_activates_the_correct_connector(self):
         endpoint = f"http://127.0.0.1:{self.upstream.server_port}/chat"
@@ -199,6 +332,8 @@ class ProxyTests(unittest.TestCase):
                 self.assertIn(f'id="proveedor-{provider}"', body)
                 self.assertIn(f'id="api-key-{provider}"', body)
             self.assertIn('class="activate" open', body)
+            self.assertIn('data-origin="chat"', body)
+            self.assertNotIn("data-panel-link", body)
             self.assertNotIn(token, body)
             self.assertNotIn('id="chat"', body)
             cookie = response.getheader("Set-Cookie")
@@ -215,7 +350,9 @@ class ProxyTests(unittest.TestCase):
             connection.request("GET", "/setup/status", headers=trusted)
             response = connection.getresponse()
             self.assertEqual(response.status, 200)
-            self.assertNotIn(token, response.read().decode())
+            status_body = response.read().decode()
+            self.assertNotIn(token, status_body)
+            self.assertIn('"name": "Ollama"', status_body)
 
             connection.request("GET", "/setup/status", headers={"Cookie": cookie_value})
             response = connection.getresponse()
@@ -252,6 +389,16 @@ class ProxyTests(unittest.TestCase):
             self.assertEqual(self.ledger.status()["today"], [])
 
             connection.request("POST", "/v1/chat/completions", "{}", trusted)
+            response = connection.getresponse()
+            self.assertEqual(response.status, 404)
+            response.read()
+
+            connection.request("GET", "/panel", headers=trusted)
+            response = connection.getresponse()
+            self.assertEqual(response.status, 404)
+            response.read()
+
+            connection.request("GET", "/panel/activity", headers=trusted)
             response = connection.getresponse()
             self.assertEqual(response.status, 404)
             response.read()
@@ -853,3 +1000,37 @@ class ReleaseTests(unittest.TestCase):
             report = compare_manifest(path)
             self.assertIn("Entrada sin caché: 40", report)
             self.assertEqual(report.count("Tokens totales: 120"), 2)
+
+
+class ToolProfileTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.ledger = Ledger(Path(directory.name))
+
+    def test_core_profile_keeps_the_main_flow_and_removes_advanced_tools(self):
+        server = create_server(self.ledger, lambda: "ok", tool_profile="core")
+        names = {tool.name for tool in asyncio.run(server.list_tools())}
+        self.assertIn("provider_guide", names)
+        self.assertIn("open_setup", names)
+        self.assertIn("subagent_prepare", names)
+        self.assertNotIn("acceptance_check", names)
+        self.assertNotIn("drift_score", names)
+        self.assertNotIn("swarm_step", names)
+
+    def test_minimal_profile_keeps_beginner_verification_and_delegation(self):
+        server = create_server(self.ledger, lambda: "ok", tool_profile="minimal")
+        names = {tool.name for tool in asyncio.run(server.list_tools())}
+        self.assertIn("development_guide", names)
+        self.assertIn("agent_check", names)
+        self.assertIn("send_delegation", names)
+        self.assertIn("subagent_submit", names)
+        self.assertNotIn("learning_memory", names)
+        self.assertNotIn("research_method", names)
+        self.assertNotIn("swarm_create", names)
+
+    def test_unknown_profile_falls_back_to_the_full_toolset(self):
+        server = create_server(self.ledger, lambda: "ok", tool_profile="unknown")
+        names = {tool.name for tool in asyncio.run(server.list_tools())}
+        self.assertIn("swarm_step", names)
+        self.assertIn("drift_score", names)

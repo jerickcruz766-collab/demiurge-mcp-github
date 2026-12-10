@@ -6,7 +6,7 @@ from demiurge.ledger import Ledger, Profile
 from demiurge.workflow import Requirement, Specification, WorkItem, WorkPlan, get_delegation_scope, project_workflow
 
 
-class TestT002(unittest.IsolatedAsyncioTestCase):
+class DelegationScopeTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         try:
             from mcp.server.fastmcp.exceptions import ToolError

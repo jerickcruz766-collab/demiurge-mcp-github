@@ -1,7 +1,7 @@
-"""Integration tests for swarm neuronal across processes (spec 003).
+"""Integration tests for swarm neuronal across processes.
 
 Tests MCP real por stdio, persistencia en SQLite y parada por presupuesto.
-Usa DEMIURGE_HOME temporal para aislar el ledger de las pruebas de integración.
+Usa DEMIURGE_HOME temporal para aislar el ledger de las pruebas reales.
 """
 
 import asyncio

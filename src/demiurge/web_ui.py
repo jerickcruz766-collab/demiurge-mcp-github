@@ -1,6 +1,7 @@
 """Render the same provider links in the public guide and the local proxy."""
 
 from html import escape
+from importlib.metadata import PackageNotFoundError, version as package_version
 from importlib.resources import files
 
 from .catalog import MODEL_MENU_PROVIDERS, PROVIDERS, model_reasoning_options
@@ -15,6 +16,8 @@ KEY_PROVIDERS += tuple(
     provider for provider, config in PROVIDERS.items()
     if config.key_env and config.endpoint is not None and provider not in KEY_PROVIDERS
 )
+# Local models need no key, so they belong to the same front door as the APIs.
+SETUP_PROVIDERS = KEY_PROVIDERS + (("ollama",) if PROVIDERS.get("ollama") and PROVIDERS["ollama"].endpoint else ())
 LOCAL_ASSETS = '<link rel="stylesheet" href="/style.css">\n  <script src="/app.js" defer></script>'
 CALL_TO_ACTION = {
     "nvidia": "Crear clave en NVIDIA Build",
@@ -22,6 +25,15 @@ CALL_TO_ACTION = {
     "ollama": "Descargar Ollama",
     "opencode": "Abrir la descarga de OpenCode",
 }
+
+
+def release_label() -> str:
+    """Return the installed release in the form shown to people."""
+    try:
+        installed = package_version("demiurge-mcp")
+    except PackageNotFoundError:
+        return ""
+    return installed.replace("b", "-beta.", 1)
 
 
 def connection_form(provider_id: str, *, expanded: bool = False) -> str:
@@ -121,6 +133,7 @@ def provider_cards(providers: tuple[str, ...] = SIGNUP_PROVIDERS, *, interactive
         cards.append(f"""
         <article class="provider" id="proveedor-{provider_id}">
           <h3>{escape(provider.name)}</h3>
+          {'<p class="provider-flag">Recomendado para empezar</p>' if provider_id == 'nvidia' else ''}
           <p>{escape(provider.access)}</p>
           <div class="provider-links">
             <a class="portal" href="{escape(provider.site)}" target="_blank" rel="noopener noreferrer">
@@ -144,6 +157,14 @@ def render_page(*, practice: bool = False) -> str:
         styles = LOCAL_ASSETS
         extra = web.joinpath("practice.html").read_text(encoding="utf-8")
         rehearsal = web.joinpath("rehearsal.html").read_text(encoding="utf-8")
+        back = '<a class="panel-back" href="/" data-panel-home>← Configuración y proveedores</a>'
+        heading = "Panel de Demiurge"
+        lead = ("Consulta la actividad local, prueba una consulta con la clave del proxy y copia la configuración "
+                "de tu asistente.")
+        activity = web.joinpath("activity.html").read_text(encoding="utf-8")
+        next_step = ("Pega la clave local del proxy para probar una consulta o vuelve a la configuración "
+                     "para conectar un proveedor.")
+        title = "Panel de Demiurge"
     else:
         styles = (
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
@@ -152,28 +173,35 @@ def render_page(*, practice: bool = False) -> str:
         )
         extra = ""
         rehearsal = ""
-    next_step = (
-        "Regresa a esta página, abre la ficha del proveedor y pega la clave que acabas de crear."
-        if practice else
-        "Para pegar y conectar tu clave, abre la aplicación Demiurge y elige la ficha del proveedor."
-    )
+        back = ""
+        heading = "Activa tus APIs de modelos"
+        lead = ("Elige un proveedor y abre su portal oficial. Inicia sesión allí y crea tu propia clave "
+                "de API, que funciona como contraseña para tus programas.")
+        next_step = "Para pegar y conectar tu clave, abre la aplicación Demiurge y elige la ficha del proveedor."
+        title = "Activa tus APIs con Demiurge"
+        activity = ""
     template = web.joinpath("index.html").read_text(encoding="utf-8")
     return (template.replace("<!-- assets -->", styles)
+            .replace("<!-- title -->", title)
+            .replace("<!-- back -->", back)
+            .replace("<!-- heading -->", heading)
+            .replace("<!-- lead -->", lead)
+            .replace("<!-- activity -->", activity)
             .replace("<!-- rehearsal -->", rehearsal)
             .replace("<!-- providers -->", provider_cards(interactive=practice))
             .replace("<!-- next-step -->", next_step)
             .replace("<!-- practice -->", extra))
 
 
-def render_key_setup() -> str:
+def render_key_setup(*, advanced: bool = False) -> str:
     web = files("demiurge").joinpath("web")
     template = web.joinpath("setup.html").read_text(encoding="utf-8")
-    options = "".join(
-        f'<option value="{provider}"{" selected" if provider == "nvidia" else ""}>'
-        f'{escape(PROVIDERS[provider].name)}{" · Recomendado" if provider == "nvidia" else ""}</option>'
-        for provider in KEY_PROVIDERS
-    )
+    panel = ('<a class="portable-link" href="/panel" data-panel-link>'
+             'Abrir panel <span aria-hidden="true">→</span></a>'
+             if advanced else "")
     return (template.replace("<!-- assets -->", LOCAL_ASSETS)
             .replace("<!-- rehearsal -->", web.joinpath("rehearsal.html").read_text(encoding="utf-8"))
-            .replace("<!-- options -->", options)
-            .replace("<!-- providers -->", provider_cards(KEY_PROVIDERS, interactive=True, expanded_forms=True)))
+            .replace("<!-- advanced -->", panel)
+            .replace("<!-- origin -->", "panel" if advanced else "chat")
+            .replace("<!-- version -->", escape(release_label()))
+            .replace("<!-- providers -->", provider_cards(SETUP_PROVIDERS, interactive=True, expanded_forms=True)))

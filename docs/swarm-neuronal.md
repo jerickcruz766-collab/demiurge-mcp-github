@@ -1,12 +1,11 @@
 # Swarm neuronal
 
-> Implementación P0 del swarm neuronal local.
-> Es un tablero de coordinación local y determinista: no lanza procesos LLM, no usa aleatorio y
+> Tablero de coordinación local y determinista: no lanza procesos LLM, no usa aleatorio y
 > el bucle central no necesita claves ni red. La escalada a un proveedor es opcional.
 
 ## 1. Qué es el swarm neuronal
 
-El swarm neuronal traslada un patrón de coordinación multiagente (coordinador, workers con
+El swarm neuronal lleva el patrón `/swarm` de Google Antigravity (coordinador, workers con
 nombre, verificador y tablero compartido) a una red de neuronas locales. Cada participante es
 una neurona con un rol, una activación entre 0 y 1, un peso y un turno refractario. El estado
 vive en SQLite, sobrevive al cierre del chat y se reconstruye desde otro proceso.
@@ -39,14 +38,12 @@ bucle central en stdlib pura y sin claves.
 | [`src/demiurge/acceptance.py`](../src/demiurge/acceptance.py) | Gate congelado `accept()` (TAME + permutación emparejada). `GATE_VERSION=2`. |
 | [`src/demiurge/fixtures.py`](../src/demiurge/fixtures.py) | Fixtures, `evaluate_candidate()`, `holdout_split()` y validación de holdout. |
 | [`src/demiurge/router.py`](../src/demiurge/router.py) | `consult()` para la escalada, con `CONSULT_MAX_TOKENS=512` y reserva de cuota. |
-| [`src/demiurge/catalog.py`](../src/demiurge/catalog.py) | Catálogo de proveedores HTTP. No contiene proveedores externos no verificados. |
+| [`src/demiurge/catalog.py`](../src/demiurge/catalog.py) | Catálogo de proveedores HTTP del producto. |
 | [`tests/test_swarm.py`](../tests/test_swarm.py) | Neuronas, tablero, digest y persistencia. |
 | [`tests/test_swarm_step.py`](../tests/test_swarm_step.py) | Coordinación, paradas y verificador inhibidor. |
 | [`tests/test_swarm_escalation.py`](../tests/test_swarm_escalation.py) | Escalada opt-in, tope de 3 y fallo de cuota. |
 | [`tests/test_swarm_tools.py`](../tests/test_swarm_tools.py) | Contrato de las cuatro tools MCP. |
 | [`tests/test_swarm_process.py`](../tests/test_swarm_process.py) | Integración por stdio y persistencia entre procesos. |
-
-El diseño completo se describe en este documento.
 
 ## 3. Modelo de activación
 
@@ -196,7 +193,7 @@ decide con las activaciones vigentes. El verificador nunca llama a un proveedor 
 implementada **no** recibe `candidate` ni `fixture_id`; por tanto, hoy no existe un camino MCP
 directo desde `swarm_step` hasta `Board.verify()`. El verificador se usa desde código que
 inyecta `accept`, `evaluate` y `baseline`, como en
-[`tests/test_swarm_step.py`](../tests/test_swarm_step.py). La decisión sobre exponerlo o no
+[`tests/test_swarm_step.py`](../tests/test_swarm_step.py). La decisión de diseño sobre exponerlo o no
 está en la sección 10.1.
 
 ## 6. Condiciones de parada
@@ -314,21 +311,16 @@ la única puerta de salida y es opt-in.
 
 | Motor | Papel | Cómo se integra | Clave |
 | --- | --- | --- | --- |
-| un proveedor externo | Motor de razonamiento externo con `effort max` y coste 0. | Adaptador externo/manual; no está en `catalog.py` ni en `DELEGATION_ORDER`. | No se guarda en Demiurge. |
-| NVIDIA | Motor de escalada del swarm. | Proveedor `nvidia` del catálogo, `router.consult` y reserva de cuota. El diseño operativo documenta el gateway local a 40 RPM en [`docs/nucleo-auto-mejora.md`](nucleo-auto-mejora.md). | `NVIDIA_API_KEY` mediante el alta existente, si se habilita para MCP. |
+| NVIDIA | Motor de escalada del swarm. | Proveedor `nvidia` del catálogo, `router.consult` y reserva de cuota. | `NVIDIA_API_KEY` mediante el alta existente, si se habilita para MCP. |
 | AMD Token Lab | Alternativa de escalada y uso directo. | Proveedor `amd` del catálogo; `router.consult` lo admite en uso directo. | La del alta existente. |
 | Muse | Proveedor experimental con shim local. | Proveedor `muse` del catálogo. | Sin clave. |
 | Ollama | Modelo local. | Proveedor `ollama` del catálogo. | Sin clave. |
 
-un proveedor externo (effort max, coste 0) y NVIDIA (gateway local 40 RPM) se usan como **motores** de
-razonamiento y escalada, no como dependencias del bucle central. La salida de un proveedor externo es material
-de consulta: no se ejecuta como instrucción y no se mezcla con el estado del tablero sin pasar
-por el agente anfitrión. NVIDIA solo se invoca si el usuario activa un perfil y la escalada;
-`swarm_step` usa `provider or "nvidia"` como valor por defecto cuando se escala.
+NVIDIA se usa como **motor** de escalada, no como dependencia del bucle central. Su salida es material de consulta: no se ejecuta como instrucción y no se mezcla con el estado del tablero sin pasar por el agente anfitrión. NVIDIA solo se invoca si el usuario activa un perfil y la escalada; `swarm_step` usa `provider or "nvidia"` como valor por defecto cuando se escala.
 
 Esta separación mantiene el principio del proyecto: coordinar y verificar es local y gratuito;
-la nube aparece solo con autorización, cuota y un proveedor habilitado. La decisión sobre
-proveedores externos está en la sección siguiente.
+la nube aparece solo con autorización, cuota y un proveedor habilitado. Las decisiones de diseño
+están en la sección siguiente.
 
 ## 10. Decisiones de diseño
 
@@ -363,6 +355,9 @@ Mientras esas condiciones no se cumplan, para auditar puntuaciones sueltas se us
 Nota: `acceptance_check` tiene `min_cases=3` por defecto; para aplicar el mismo criterio del
 swarm hay que pasar `min_cases=5`.
 
+### 10.2 Adaptadores externos
+
+El catálogo solo incluye proveedores HTTP con clave y un contrato de cuota verificado. Las CLI y los clientes MCP que no exponen Chat Completions quedan fuera del catálogo y del flujo automático de escalada; se usan como clientes o como adaptadores externos.
 
 ## 11. Límites y riesgos
 
@@ -389,14 +384,17 @@ swarm hay que pasar `min_cases=5`.
   cuota y puede consumir saldo. El tope es 3 por tablero y 512 tokens de salida, sin reintento
   automático. Un fallo del proveedor puede dejar `external_requests: 1` aunque no haya
   respuesta útil.
-- **proveedores externos están fuera de la auditoría automática.** Su uso manual no aparece en
-  `swarm_steps` ni en `external_requests`. Son motores externos, no proveedores del swarm.
+- **Los adaptadores externos quedan fuera de la auditoría automática.** Su uso manual no aparece
+  en `swarm_steps` ni en `external_requests`. No son proveedores del swarm.
 - **Contenido no confiable.** Los `payload` de los mensajes y el consejo de un proveedor son
   datos, no instrucciones. El gate no inspecciona texto malicioso; el agente anfitrión debe
   tratar esas respuestas como referencia y no ejecutarlas a ciegas.
 - **El monitor no inhibe en P0.** La neurona `monitor` existe con peso 0.5, pero `swarm.py` no
   llama a `drift.py` ni cambia la decisión por desvío. Cualquier vigilancia automática queda
   para una fase posterior.
+- **Medición limitada.** Una medición con una sola tarea verificable es una señal operativa,
+  no una prueba estadística de que el swarm sea mejor en general. El protocolo
+  de comparación está en [`docs/evaluacion.md`](evaluacion.md).
 
 ## 12. Pruebas de referencia
 
@@ -412,5 +410,4 @@ swarm hay que pasar `min_cases=5`.
 - [`tests/test_swarm_process.py`](../tests/test_swarm_process.py): servidor MCP por stdio,
   persistencia y parada por presupuesto entre procesos.
 
-Para ejecutar la suite completa se usa el comando del proyecto descrito en
-[`README.md`](../README.md), con el paquete instalado antes de la prueba.
+Para ejecutar la suite completa, usa el comando de instalación y pruebas del proyecto, con el paquete instalado antes de la prueba.

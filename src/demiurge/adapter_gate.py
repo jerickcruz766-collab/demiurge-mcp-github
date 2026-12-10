@@ -1,4 +1,4 @@
-"""Gate determinista para adaptadores IA³ sobre casos holdout (spec 002, T110).
+"""Gate determinista para adaptadores IA³ sobre casos holdout.
 
 El adaptador solo se despliega si ``acceptance.accept`` lo acepta contra las puntuaciones base en
 casos holdout que el entrenamiento no vio. El gate es la misma función pura TAME + permutación

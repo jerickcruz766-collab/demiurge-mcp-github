@@ -1,4 +1,4 @@
-"""Tests for the self-improvement persistence and budget tables (spec 002, T104)."""
+"""Tests for the self-improvement persistence and budget tables."""
 
 import tempfile
 import unittest
