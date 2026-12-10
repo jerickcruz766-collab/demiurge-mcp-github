@@ -864,10 +864,12 @@ def ensure_panel_server(directory: Path | None = None, *, open_browser: bool = T
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         else:
             options["start_new_session"] = True
-        process = subprocess.Popen(
-            command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            close_fds=True, creationflags=flags, env=environment, **options,
-        )
+        log_path = directory / "panel.log"
+        with log_path.open("wb") as log_handle:
+            process = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL, stdout=log_handle, stderr=log_handle,
+                close_fds=True, creationflags=flags, env=environment, **options,
+            )
         _PANEL_CHILDREN.append(process)
         endpoint = _wait_for_panel(directory, process)
         if endpoint is None:
@@ -877,10 +879,17 @@ def ensure_panel_server(directory: Path | None = None, *, open_browser: bool = T
                     process.wait(timeout=2)
                 except subprocess.TimeoutExpired:
                     process.kill()
-            raise ProviderError(
-                "Demiurge no pudo iniciar el panel local. Ejecuta «demiurge panel-serve» en una terminal para ver el error.",
-                503,
+            try:
+                detail = log_path.read_text(encoding="utf-8", errors="replace")[-4000:].strip()
+            except OSError:
+                detail = ""
+            message = (
+                "Demiurge no pudo iniciar el panel local. "
+                "Ejecuta «demiurge panel-serve» en una terminal para ver el error."
             )
+            if detail:
+                message += f"\n{detail}"
+            raise ProviderError(message, 503)
         opened = open_setup_window(endpoint.url) if open_browser else False
         return endpoint, opened
     finally:
