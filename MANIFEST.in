@@ -1,6 +1,4 @@
 include install.ps1
-include AGENTS.md
-include TRASPASO.md
 include Abrir_Demiurge.cmd
 include package.json
 include bin/demiurge.js

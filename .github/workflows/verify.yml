@@ -2,9 +2,12 @@ name: Verify
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   verify:
     strategy:
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
         python: ["3.10", "3.13"]

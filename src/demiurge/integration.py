@@ -134,7 +134,7 @@ build-backend = "setuptools.build_meta"
 name = "demiurge-mcp"
 version = "@release@"
 requires-python = ">=3.10"
-dependencies = ["mcp>=1.30,<2", "keyring>=25,<26"]
+dependencies = ["mcp>=1.30,<2", "keyring>=25,<26", "tomli>=2.0; python_version < '3.11'"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

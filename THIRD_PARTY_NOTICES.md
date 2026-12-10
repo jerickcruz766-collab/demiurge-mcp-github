@@ -7,4 +7,5 @@
 - [FreeTier Pilot](https://github.com/jerickcruz766-collab/freetier-pilot-github), [MIT](https://github.com/jerickcruz766-collab/freetier-pilot-github/blob/main/LICENSE), copyright © 2026 FreeTier Pilot contributors. Reference for the portable web examples, continuation flow, and the version 1 capsule format. Demiurge reads selected capsule fields with its own implementation.
 - [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), MIT license, installed with the `mcp` extra.
 - [keyring](https://github.com/jaraco/keyring), MIT license, installed with the `secure` extra.
+- [tomli](https://github.com/hukkin/tomli), MIT license, installed on Python 3.10 to read `pyproject.toml`; Python 3.11 and later use `tomllib` from the standard library.
 - [NumPy](https://github.com/numpy/numpy), BSD-3-Clause license, installed with the `adapters` extra. Used only by the optional IA³ adapter shim (`src/demiurge/adapters.py`); the core loop has no dependency on it.

@@ -19,7 +19,10 @@ from typing import Iterable
 try:
     import tomllib
 except ImportError:  # Python 3.10
-    tomllib = None
+    try:
+        import tomli as tomllib
+    except ImportError:
+        tomllib = None
 
 from .ledger import Ledger
 from .workspace import Workspace
